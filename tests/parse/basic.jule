@@ -1,0 +1,4 @@
+fn main(): int {
+    let answer := 40 + 2
+    return answer
+}

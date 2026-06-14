@@ -1,0 +1,110 @@
+#include "jlc/ast.hpp"
+
+#include <stdexcept>
+
+namespace jlc {
+namespace {
+
+void writeIndent(std::ostream &out, int indent) {
+    for (int i = 0; i < indent; ++i) {
+        out << ' ';
+    }
+}
+
+void writeLine(std::ostream &out, int indent, const std::string &text) {
+    writeIndent(out, indent);
+    out << text << '\n';
+}
+
+} // namespace
+
+Type typeFromName(const std::string &name) {
+    if (name.empty() || name == "void") {
+        return {TypeKind::Void, "void"};
+    }
+    if (name == "int" || name == "i64") {
+        return {TypeKind::Int, name};
+    }
+    if (name == "bool") {
+        return {TypeKind::Bool, name};
+    }
+    if (name == "string") {
+        return {TypeKind::String, name};
+    }
+    throw std::runtime_error("unsupported type: " + name);
+}
+
+std::string toString(Type type) {
+    return type.name.empty() ? "void" : type.name;
+}
+
+void IntExpr::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Int(" + std::to_string(value) + ")");
+}
+
+void BoolExpr::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, std::string("Bool(") + (value ? "true" : "false") + ")");
+}
+
+void StringExpr::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "String(\"" + value + "\")");
+}
+
+void NameExpr::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Name(" + name + ")");
+}
+
+void UnaryExpr::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Unary(" + op + ")");
+    operand->dump(out, indent + 2);
+}
+
+void BinaryExpr::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Binary(" + op + ")");
+    lhs->dump(out, indent + 2);
+    rhs->dump(out, indent + 2);
+}
+
+void CallExpr::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Call");
+    callee->dump(out, indent + 2);
+    for (const auto &arg : args) {
+        arg->dump(out, indent + 2);
+    }
+}
+
+void VarDeclStmt::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, std::string(isMutable ? "MutDecl(" : "LetDecl(") + name + ": " + toString(type) + ")");
+    init->dump(out, indent + 2);
+}
+
+void ReturnStmt::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Return");
+    if (value) {
+        value->dump(out, indent + 2);
+    }
+}
+
+void ExprStmt::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "ExprStmt");
+    expr->dump(out, indent + 2);
+}
+
+void FunctionDecl::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Function(" + name + " -> " + toString(returnType) + ")");
+    for (const auto &param : params) {
+        writeLine(out, indent + 2, "Param(" + param.name + ": " + toString(param.type) + ")");
+    }
+    for (const auto &stmt : body) {
+        stmt->dump(out, indent + 2);
+    }
+}
+
+void Program::dump(std::ostream &out) const {
+    writeLine(out, 0, "Program");
+    for (const auto &function : functions) {
+        function.dump(out, 2);
+    }
+}
+
+} // namespace jlc

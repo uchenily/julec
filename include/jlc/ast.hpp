@@ -1,0 +1,126 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <ostream>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace jlc {
+
+enum class TypeKind { Void, Int, Bool, String };
+
+struct Type {
+    TypeKind kind = TypeKind::Void;
+    std::string name;
+};
+
+struct Expr {
+    virtual ~Expr() = default;
+    virtual void dump(std::ostream &out, int indent) const = 0;
+};
+
+using ExprPtr = std::shared_ptr<Expr>;
+
+struct IntExpr final : Expr {
+    explicit IntExpr(std::int64_t value) : value(value) {}
+    std::int64_t value;
+    void dump(std::ostream &out, int indent) const override;
+};
+
+struct BoolExpr final : Expr {
+    explicit BoolExpr(bool value) : value(value) {}
+    bool value;
+    void dump(std::ostream &out, int indent) const override;
+};
+
+struct StringExpr final : Expr {
+    explicit StringExpr(std::string value) : value(std::move(value)) {}
+    std::string value;
+    void dump(std::ostream &out, int indent) const override;
+};
+
+struct NameExpr final : Expr {
+    explicit NameExpr(std::string name) : name(std::move(name)) {}
+    std::string name;
+    void dump(std::ostream &out, int indent) const override;
+};
+
+struct UnaryExpr final : Expr {
+    UnaryExpr(std::string op, ExprPtr operand)
+        : op(std::move(op)), operand(std::move(operand)) {}
+    std::string op;
+    ExprPtr operand;
+    void dump(std::ostream &out, int indent) const override;
+};
+
+struct BinaryExpr final : Expr {
+    BinaryExpr(std::string op, ExprPtr lhs, ExprPtr rhs)
+        : op(std::move(op)), lhs(std::move(lhs)), rhs(std::move(rhs)) {}
+    std::string op;
+    ExprPtr lhs;
+    ExprPtr rhs;
+    void dump(std::ostream &out, int indent) const override;
+};
+
+struct CallExpr final : Expr {
+    CallExpr(ExprPtr callee, std::vector<ExprPtr> args)
+        : callee(std::move(callee)), args(std::move(args)) {}
+    ExprPtr callee;
+    std::vector<ExprPtr> args;
+    void dump(std::ostream &out, int indent) const override;
+};
+
+struct Stmt {
+    virtual ~Stmt() = default;
+    virtual void dump(std::ostream &out, int indent) const = 0;
+};
+
+using StmtPtr = std::shared_ptr<Stmt>;
+
+struct VarDeclStmt final : Stmt {
+    VarDeclStmt(bool isMutable, std::string name, Type type, ExprPtr init)
+        : isMutable(isMutable), name(std::move(name)), type(std::move(type)),
+          init(std::move(init)) {}
+    bool isMutable;
+    std::string name;
+    Type type;
+    ExprPtr init;
+    void dump(std::ostream &out, int indent) const override;
+};
+
+struct ReturnStmt final : Stmt {
+    explicit ReturnStmt(ExprPtr value) : value(std::move(value)) {}
+    ExprPtr value;
+    void dump(std::ostream &out, int indent) const override;
+};
+
+struct ExprStmt final : Stmt {
+    explicit ExprStmt(ExprPtr expr) : expr(std::move(expr)) {}
+    ExprPtr expr;
+    void dump(std::ostream &out, int indent) const override;
+};
+
+struct Parameter {
+    std::string name;
+    Type type;
+};
+
+struct FunctionDecl {
+    std::string name;
+    std::vector<Parameter> params;
+    Type returnType;
+    std::vector<StmtPtr> body;
+    void dump(std::ostream &out, int indent) const;
+};
+
+struct Program {
+    std::vector<FunctionDecl> functions;
+    void dump(std::ostream &out) const;
+};
+
+Type typeFromName(const std::string &name);
+std::string toString(Type type);
+
+} // namespace jlc

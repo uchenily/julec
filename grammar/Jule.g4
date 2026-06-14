@@ -1,0 +1,164 @@
+grammar Jule;
+
+program
+    : topDecl* EOF
+    ;
+
+topDecl
+    : functionDecl
+    ;
+
+functionDecl
+    : FN IDENT LPAREN parameterList? RPAREN typeAnnotation? block
+    ;
+
+parameterList
+    : parameter (COMMA parameter)*
+    ;
+
+parameter
+    : IDENT COLON type
+    ;
+
+typeAnnotation
+    : COLON type
+    ;
+
+type
+    : IDENT
+    ;
+
+block
+    : LBRACE statement* RBRACE
+    ;
+
+statement
+    : variableDecl
+    | returnStmt
+    | exprStmt
+    ;
+
+variableDecl
+    : (LET | MUT) IDENT (COLON type)? (DECLARE_ASSIGN | ASSIGN) expression terminator?
+    ;
+
+returnStmt
+    : RETURN expression? terminator?
+    ;
+
+exprStmt
+    : expression terminator?
+    ;
+
+expression
+    : logicalOr
+    ;
+
+logicalOr
+    : logicalAnd (OR_OR logicalAnd)*
+    ;
+
+logicalAnd
+    : equality (AND_AND equality)*
+    ;
+
+equality
+    : comparison ((EQUAL | NOT_EQUAL) comparison)*
+    ;
+
+comparison
+    : additive ((LESS | LESS_EQUAL | GREATER | GREATER_EQUAL) additive)*
+    ;
+
+additive
+    : multiplicative ((PLUS | MINUS) multiplicative)*
+    ;
+
+multiplicative
+    : unary ((STAR | SLASH | PERCENT) unary)*
+    ;
+
+unary
+    : (BANG | MINUS) unary
+    | call
+    ;
+
+call
+    : primary (LPAREN argumentList? RPAREN)*
+    ;
+
+argumentList
+    : expression (COMMA expression)*
+    ;
+
+primary
+    : INT_LITERAL
+    | STRING_LITERAL
+    | TRUE
+    | FALSE
+    | IDENT
+    | LPAREN expression RPAREN
+    ;
+
+terminator
+    : SEMI
+    ;
+
+FN: 'fn';
+LET: 'let';
+MUT: 'mut';
+RETURN: 'return';
+TRUE: 'true';
+FALSE: 'false';
+
+DECLARE_ASSIGN: ':=';
+OR_OR: '||';
+AND_AND: '&&';
+EQUAL: '==';
+NOT_EQUAL: '!=';
+LESS_EQUAL: '<=';
+GREATER_EQUAL: '>=';
+ASSIGN: '=';
+LESS: '<';
+GREATER: '>';
+PLUS: '+';
+MINUS: '-';
+STAR: '*';
+SLASH: '/';
+PERCENT: '%';
+BANG: '!';
+COLON: ':';
+COMMA: ',';
+SEMI: ';';
+LPAREN: '(';
+RPAREN: ')';
+LBRACE: '{';
+RBRACE: '}';
+
+IDENT
+    : [a-zA-Z_][a-zA-Z_0-9]*
+    ;
+
+INT_LITERAL
+    : [0-9]+
+    ;
+
+STRING_LITERAL
+    : '"' (ESC | ~["\\\r\n])* '"'
+    ;
+
+fragment ESC
+    : '\\' ["\\/bfnrt]
+    ;
+
+LINE_COMMENT
+    : '//' ~[\r\n]* -> skip
+    ;
+
+BLOCK_COMMENT
+    : '/*' .*? '*/' -> skip
+    ;
+
+WS
+    : [ \t\r\n]+ -> skip
+    ;

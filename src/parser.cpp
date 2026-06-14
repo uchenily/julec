@@ -1,0 +1,272 @@
+#include "jlc/parser.hpp"
+
+#include "JuleBaseVisitor.h"
+#include "JuleLexer.h"
+#include "JuleParser.h"
+
+#include <antlr4-runtime.h>
+
+#include <fstream>
+#include <algorithm>
+#include <stdexcept>
+
+namespace jlc {
+namespace {
+
+class ThrowingErrorListener final : public antlr4::BaseErrorListener {
+public:
+    void syntaxError(antlr4::Recognizer *, antlr4::Token *, size_t line,
+                     size_t charPositionInLine, const std::string &msg,
+                     std::exception_ptr) override {
+        throw std::runtime_error("syntax error at " + std::to_string(line) + ":" +
+                                 std::to_string(charPositionInLine) + ": " + msg);
+    }
+};
+
+std::string readText(const std::filesystem::path &path) {
+    std::ifstream in(path);
+    if (!in) {
+        throw std::runtime_error("failed to open source file: " + path.string());
+    }
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+std::string unquoteString(const std::string &text) {
+    std::string out;
+    for (size_t i = 1; i + 1 < text.size(); ++i) {
+        if (text[i] == '\\' && i + 1 < text.size()) {
+            const char escaped = text[++i];
+            switch (escaped) {
+            case 'n':
+                out.push_back('\n');
+                break;
+            case 't':
+                out.push_back('\t');
+                break;
+            case 'r':
+                out.push_back('\r');
+                break;
+            case '"':
+            case '\\':
+                out.push_back(escaped);
+                break;
+            default:
+                out.push_back(escaped);
+                break;
+            }
+        } else {
+            out.push_back(text[i]);
+        }
+    }
+    return out;
+}
+
+class AstBuilder final : public JuleBaseVisitor {
+public:
+    std::any visitProgram(JuleParser::ProgramContext *ctx) override {
+        Program program;
+        for (auto *decl : ctx->topDecl()) {
+            program.functions.push_back(std::any_cast<FunctionDecl>(visit(decl)));
+        }
+        return program;
+    }
+
+    std::any visitTopDecl(JuleParser::TopDeclContext *ctx) override {
+        return visit(ctx->functionDecl());
+    }
+
+    std::any visitFunctionDecl(JuleParser::FunctionDeclContext *ctx) override {
+        FunctionDecl function;
+        function.name = ctx->IDENT()->getText();
+        function.returnType = ctx->typeAnnotation()
+                                  ? typeFromName(ctx->typeAnnotation()->type()->getText())
+                                  : Type{TypeKind::Void, "void"};
+        if (ctx->parameterList()) {
+            for (auto *paramCtx : ctx->parameterList()->parameter()) {
+                function.params.push_back({paramCtx->IDENT()->getText(),
+                                           typeFromName(paramCtx->type()->getText())});
+            }
+        }
+        for (auto *stmt : ctx->block()->statement()) {
+            function.body.push_back(std::any_cast<StmtPtr>(visit(stmt)));
+        }
+        return function;
+    }
+
+    std::any visitStatement(JuleParser::StatementContext *ctx) override {
+        if (ctx->variableDecl()) {
+            return visit(ctx->variableDecl());
+        }
+        if (ctx->returnStmt()) {
+            return visit(ctx->returnStmt());
+        }
+        return visit(ctx->exprStmt());
+    }
+
+    std::any visitVariableDecl(JuleParser::VariableDeclContext *ctx) override {
+        Type type = ctx->type() ? typeFromName(ctx->type()->getText()) : Type{TypeKind::Void, ""};
+        return StmtPtr(std::make_shared<VarDeclStmt>(
+            ctx->MUT() != nullptr, ctx->IDENT()->getText(), type,
+            std::any_cast<ExprPtr>(visit(ctx->expression()))));
+    }
+
+    std::any visitReturnStmt(JuleParser::ReturnStmtContext *ctx) override {
+        ExprPtr value;
+        if (ctx->expression()) {
+            value = std::any_cast<ExprPtr>(visit(ctx->expression()));
+        }
+        return StmtPtr(std::make_shared<ReturnStmt>(std::move(value)));
+    }
+
+    std::any visitExprStmt(JuleParser::ExprStmtContext *ctx) override {
+        return StmtPtr(std::make_shared<ExprStmt>(std::any_cast<ExprPtr>(visit(ctx->expression()))));
+    }
+
+    std::any visitExpression(JuleParser::ExpressionContext *ctx) override {
+        return visit(ctx->logicalOr());
+    }
+
+    std::any visitLogicalOr(JuleParser::LogicalOrContext *ctx) override {
+        return buildLeftAssociative(ctx->logicalAnd(), ctx->OR_OR());
+    }
+
+    std::any visitLogicalAnd(JuleParser::LogicalAndContext *ctx) override {
+        return buildLeftAssociative(ctx->equality(), ctx->AND_AND());
+    }
+
+    std::any visitEquality(JuleParser::EqualityContext *ctx) override {
+        std::vector<antlr4::tree::TerminalNode *> ops;
+        auto equal = ctx->EQUAL();
+        auto notEqual = ctx->NOT_EQUAL();
+        ops.insert(ops.end(), equal.begin(), equal.end());
+        ops.insert(ops.end(), notEqual.begin(), notEqual.end());
+        return buildLeftAssociative(ctx->comparison(), sortedOperators(ops));
+    }
+
+    std::any visitComparison(JuleParser::ComparisonContext *ctx) override {
+        std::vector<antlr4::tree::TerminalNode *> ops;
+        auto less = ctx->LESS();
+        auto lessEqual = ctx->LESS_EQUAL();
+        auto greater = ctx->GREATER();
+        auto greaterEqual = ctx->GREATER_EQUAL();
+        ops.insert(ops.end(), less.begin(), less.end());
+        ops.insert(ops.end(), lessEqual.begin(), lessEqual.end());
+        ops.insert(ops.end(), greater.begin(), greater.end());
+        ops.insert(ops.end(), greaterEqual.begin(), greaterEqual.end());
+        return buildLeftAssociative(ctx->additive(), sortedOperators(ops));
+    }
+
+    std::any visitAdditive(JuleParser::AdditiveContext *ctx) override {
+        std::vector<antlr4::tree::TerminalNode *> ops;
+        auto plus = ctx->PLUS();
+        auto minus = ctx->MINUS();
+        ops.insert(ops.end(), plus.begin(), plus.end());
+        ops.insert(ops.end(), minus.begin(), minus.end());
+        return buildLeftAssociative(ctx->multiplicative(), sortedOperators(ops));
+    }
+
+    std::any visitMultiplicative(JuleParser::MultiplicativeContext *ctx) override {
+        std::vector<antlr4::tree::TerminalNode *> ops;
+        auto star = ctx->STAR();
+        auto slash = ctx->SLASH();
+        auto percent = ctx->PERCENT();
+        ops.insert(ops.end(), star.begin(), star.end());
+        ops.insert(ops.end(), slash.begin(), slash.end());
+        ops.insert(ops.end(), percent.begin(), percent.end());
+        return buildLeftAssociative(ctx->unary(), sortedOperators(ops));
+    }
+
+    std::any visitUnary(JuleParser::UnaryContext *ctx) override {
+        if (ctx->unary()) {
+            return ExprPtr(std::make_shared<UnaryExpr>(ctx->children.front()->getText(),
+                                                       std::any_cast<ExprPtr>(visit(ctx->unary()))));
+        }
+        return visit(ctx->call());
+    }
+
+    std::any visitCall(JuleParser::CallContext *ctx) override {
+        ExprPtr expr = std::any_cast<ExprPtr>(visit(ctx->primary()));
+        for (auto *argsCtx : ctx->argumentList()) {
+            std::vector<ExprPtr> args;
+            for (auto *argCtx : argsCtx->expression()) {
+                args.push_back(std::any_cast<ExprPtr>(visit(argCtx)));
+            }
+            expr = std::make_shared<CallExpr>(std::move(expr), std::move(args));
+        }
+        return expr;
+    }
+
+    std::any visitPrimary(JuleParser::PrimaryContext *ctx) override {
+        if (ctx->INT_LITERAL()) {
+            return ExprPtr(std::make_shared<IntExpr>(std::stoll(ctx->INT_LITERAL()->getText())));
+        }
+        if (ctx->STRING_LITERAL()) {
+            return ExprPtr(std::make_shared<StringExpr>(unquoteString(ctx->STRING_LITERAL()->getText())));
+        }
+        if (ctx->TRUE()) {
+            return ExprPtr(std::make_shared<BoolExpr>(true));
+        }
+        if (ctx->FALSE()) {
+            return ExprPtr(std::make_shared<BoolExpr>(false));
+        }
+        if (ctx->IDENT()) {
+            return ExprPtr(std::make_shared<NameExpr>(ctx->IDENT()->getText()));
+        }
+        return visit(ctx->expression());
+    }
+
+private:
+    template <class ContextT>
+    ExprPtr buildLeftAssociative(const std::vector<ContextT *> &operands,
+                                 std::vector<antlr4::tree::TerminalNode *> ops) {
+        ExprPtr expr = std::any_cast<ExprPtr>(visit(operands.front()));
+        for (size_t i = 0; i < ops.size(); ++i) {
+            expr = std::make_shared<BinaryExpr>(
+                ops[i]->getText(), std::move(expr),
+                std::any_cast<ExprPtr>(visit(operands[i + 1])));
+        }
+        return expr;
+    }
+
+    static std::vector<antlr4::tree::TerminalNode *>
+    sortedOperators(std::vector<antlr4::tree::TerminalNode *> ops) {
+        std::sort(ops.begin(), ops.end(), [](const auto *lhs, const auto *rhs) {
+            return lhs->getSymbol()->getTokenIndex() < rhs->getSymbol()->getTokenIndex();
+        });
+        return ops;
+    }
+};
+
+} // namespace
+
+void dumpTokens(const std::filesystem::path &sourcePath, std::ostream &out) {
+    antlr4::ANTLRInputStream input(readText(sourcePath));
+    JuleLexer lexer(&input);
+    ThrowingErrorListener errors;
+    lexer.removeErrorListeners();
+    lexer.addErrorListener(&errors);
+    for (auto token = lexer.nextToken(); token->getType() != antlr4::Token::EOF;
+         token = lexer.nextToken()) {
+        out << lexer.getVocabulary().getSymbolicName(token->getType()) << " `"
+            << token->getText() << "` at " << token->getLine() << ':'
+            << token->getCharPositionInLine() << '\n';
+    }
+}
+
+ParseResult parseFile(const std::filesystem::path &sourcePath) {
+    antlr4::ANTLRInputStream input(readText(sourcePath));
+    JuleLexer lexer(&input);
+    antlr4::CommonTokenStream tokens(&lexer);
+    JuleParser parser(&tokens);
+    ThrowingErrorListener errors;
+    lexer.removeErrorListeners();
+    parser.removeErrorListeners();
+    lexer.addErrorListener(&errors);
+    parser.addErrorListener(&errors);
+
+    auto *tree = parser.program();
+    AstBuilder builder;
+    return {std::any_cast<Program>(builder.visit(tree))};
+}
+
+} // namespace jlc
