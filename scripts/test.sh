@@ -54,6 +54,13 @@ code=$?
 set -e
 [[ "${code}" -eq 33 ]]
 
+"${ROOT}/scripts/compile.sh" "${ROOT}/tests/compile/function_literal.jule" "${OUT}/function_literal"
+set +e
+"${OUT}/function_literal"
+code=$?
+set -e
+[[ "${code}" -eq 42 ]]
+
 "${ROOT}/scripts/compile.sh" "${ROOT}/tests/compile/functions_println.jule" "${OUT}/functions_println"
 "${OUT}/functions_println" > "${OUT}/functions_println.stdout"
 diff -u <(printf "answer\n42\n") "${OUT}/functions_println.stdout"

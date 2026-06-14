@@ -178,8 +178,13 @@ primary
     | TRUE
     | FALSE
     | arrayLiteral
+    | functionLiteral
     | qualifiedName
     | LPAREN expression RPAREN
+    ;
+
+functionLiteral
+    : FN LPAREN parameterList? RPAREN typeAnnotation? block
     ;
 
 qualifiedName

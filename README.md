@@ -43,3 +43,4 @@ The current subset supports:
 - arithmetic, comparison, boolean, and unary expressions
 - direct function calls and built-in `println`
 - short integer array literals, array indexing, and `len(array)`
+- zero-capture anonymous function literals with immediate calls

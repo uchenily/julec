@@ -16,6 +16,11 @@ struct Type {
     std::string name;
 };
 
+struct Parameter {
+    std::string name;
+    Type type;
+};
+
 struct Expr {
     virtual ~Expr() = default;
     virtual void dump(std::ostream &out, int indent) const = 0;
@@ -93,6 +98,15 @@ struct Stmt {
 
 using StmtPtr = std::shared_ptr<Stmt>;
 
+struct FunctionExpr final : Expr {
+    FunctionExpr(std::vector<Parameter> params, Type returnType, std::vector<StmtPtr> body)
+        : params(std::move(params)), returnType(std::move(returnType)), body(std::move(body)) {}
+    std::vector<Parameter> params;
+    Type returnType;
+    std::vector<StmtPtr> body;
+    void dump(std::ostream &out, int indent) const override;
+};
+
 struct VarDeclStmt final : Stmt {
     VarDeclStmt(bool isMutable, std::string name, Type type, ExprPtr init)
         : isMutable(isMutable), name(std::move(name)), type(std::move(type)),
@@ -159,11 +173,6 @@ struct ExprStmt final : Stmt {
     explicit ExprStmt(ExprPtr expr) : expr(std::move(expr)) {}
     ExprPtr expr;
     void dump(std::ostream &out, int indent) const override;
-};
-
-struct Parameter {
-    std::string name;
-    Type type;
 };
 
 struct FunctionDecl {

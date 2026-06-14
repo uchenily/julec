@@ -424,6 +424,19 @@ private:
     llvm::Value *generateCall(const CallExpr &call) {
         const auto *callee = dynamic_cast<const NameExpr *>(call.callee.get());
         if (!callee) {
+            if (const auto *functionExpr = dynamic_cast<const FunctionExpr *>(call.callee.get())) {
+                llvm::Function *function = generateFunctionLiteral(*functionExpr);
+                if (function->arg_size() != call.args.size()) {
+                    throw std::runtime_error("wrong number of arguments for function literal");
+                }
+                std::vector<llvm::Value *> args;
+                size_t index = 0;
+                for (const auto &arg : call.args) {
+                    llvm::Type *target = function->getArg(index++)->getType();
+                    args.push_back(castValue(generateExpr(*arg), target));
+                }
+                return builder.CreateCall(function, args, "fn.literal.call");
+            }
             throw std::runtime_error("only direct function calls are supported");
         }
         if (callee->name == "println") {
@@ -446,6 +459,59 @@ private:
             args.push_back(castValue(generateExpr(*arg), target));
         }
         return builder.CreateCall(function, args, callee->name + ".call");
+    }
+
+    llvm::Function *generateFunctionLiteral(const FunctionExpr &expr) {
+        std::vector<llvm::Type *> params;
+        for (const auto &param : expr.params) {
+            params.push_back(llvmType(param.type));
+        }
+        llvm::Type *retType = llvmType(expr.returnType);
+        auto *type = llvm::FunctionType::get(retType, params, false);
+        auto *function = llvm::Function::Create(
+            type, llvm::Function::PrivateLinkage,
+            "__jlc_fn_literal_" + std::to_string(nextFunctionLiteralId++), module);
+
+        size_t index = 0;
+        for (auto &arg : function->args()) {
+            arg.setName(expr.params[index++].name);
+        }
+
+        llvm::Function *savedFunction = currentFunction;
+        llvm::BasicBlock *savedBlock = builder.GetInsertBlock();
+        auto savedScopes = std::move(scopes);
+
+        currentFunction = function;
+        scopes.clear();
+        pushScope();
+        auto *entry = llvm::BasicBlock::Create(context, "entry", currentFunction);
+        builder.SetInsertPoint(entry);
+
+        index = 0;
+        for (auto &arg : currentFunction->args()) {
+            auto *alloca = createEntryAlloca(arg.getType(), arg.getName().str());
+            builder.CreateStore(&arg, alloca);
+            scopes.back()[expr.params[index++].name] = {alloca, arg.getType()};
+        }
+
+        for (const auto &stmt : expr.body) {
+            generateStmt(*stmt);
+            if (builder.GetInsertBlock()->getTerminator()) {
+                break;
+            }
+        }
+        if (!builder.GetInsertBlock()->getTerminator()) {
+            if (retType->isVoidTy()) {
+                builder.CreateRetVoid();
+            } else {
+                builder.CreateRet(llvm::Constant::getNullValue(retType));
+            }
+        }
+
+        currentFunction = savedFunction;
+        scopes = std::move(savedScopes);
+        builder.SetInsertPoint(savedBlock);
+        return function;
     }
 
     llvm::Value *generateLen(const CallExpr &call) {
@@ -641,6 +707,7 @@ private:
     llvm::Function *currentFunction = nullptr;
     std::vector<std::unordered_map<std::string, Symbol>> scopes;
     std::unordered_map<std::string, std::int64_t> enumConstants;
+    size_t nextFunctionLiteralId = 0;
 };
 
 } // namespace

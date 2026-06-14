@@ -376,10 +376,27 @@ public:
         if (ctx->arrayLiteral()) {
             return visit(ctx->arrayLiteral());
         }
+        if (ctx->functionLiteral()) {
+            return visit(ctx->functionLiteral());
+        }
         if (ctx->qualifiedName()) {
             return ExprPtr(std::make_shared<NameExpr>(ctx->qualifiedName()->getText()));
         }
         return visit(ctx->expression());
+    }
+
+    std::any visitFunctionLiteral(JuleParser::FunctionLiteralContext *ctx) override {
+        std::vector<Parameter> params;
+        if (ctx->parameterList()) {
+            for (auto *paramCtx : ctx->parameterList()->parameter()) {
+                params.push_back(buildParameter(paramCtx));
+            }
+        }
+        Type returnType = ctx->typeAnnotation()
+                              ? typeFromName(ctx->typeAnnotation()->type()->getText())
+                              : Type{TypeKind::Void, "void"};
+        return ExprPtr(std::make_shared<FunctionExpr>(std::move(params), returnType,
+                                                      buildBlock(ctx->block())));
     }
 
     std::any visitArrayLiteral(JuleParser::ArrayLiteralContext *ctx) override {

@@ -89,6 +89,16 @@ void ArrayExpr::dump(std::ostream &out, int indent) const {
     }
 }
 
+void FunctionExpr::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "FunctionLiteral(" + toString(returnType) + ")");
+    for (const auto &param : params) {
+        writeLine(out, indent + 2, "Param(" + param.name + ": " + toString(param.type) + ")");
+    }
+    for (const auto &stmt : body) {
+        stmt->dump(out, indent + 2);
+    }
+}
+
 void VarDeclStmt::dump(std::ostream &out, int indent) const {
     writeLine(out, indent, std::string(isMutable ? "MutDecl(" : "LetDecl(") + name + ": " + toString(type) + ")");
     init->dump(out, indent + 2);
