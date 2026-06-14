@@ -5,7 +5,12 @@ program
     ;
 
 topDecl
-    : functionDecl
+    : useDecl
+    | functionDecl
+    ;
+
+useDecl
+    : USE STRING_LITERAL terminator?
     ;
 
 functionDecl
@@ -125,6 +130,7 @@ terminator
     ;
 
 FN: 'fn';
+USE: 'use';
 LET: 'let';
 MUT: 'mut';
 RETURN: 'return';

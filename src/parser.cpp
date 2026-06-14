@@ -66,13 +66,24 @@ public:
     std::any visitProgram(JuleParser::ProgramContext *ctx) override {
         Program program;
         for (auto *decl : ctx->topDecl()) {
-            program.functions.push_back(std::any_cast<FunctionDecl>(visit(decl)));
+            if (decl->useDecl()) {
+                program.uses.push_back(std::any_cast<std::string>(visit(decl->useDecl())));
+            } else {
+                program.functions.push_back(std::any_cast<FunctionDecl>(visit(decl)));
+            }
         }
         return program;
     }
 
     std::any visitTopDecl(JuleParser::TopDeclContext *ctx) override {
+        if (ctx->useDecl()) {
+            return visit(ctx->useDecl());
+        }
         return visit(ctx->functionDecl());
+    }
+
+    std::any visitUseDecl(JuleParser::UseDeclContext *ctx) override {
+        return unquoteString(ctx->STRING_LITERAL()->getText());
     }
 
     std::any visitFunctionDecl(JuleParser::FunctionDeclContext *ctx) override {

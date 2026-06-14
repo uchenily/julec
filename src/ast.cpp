@@ -140,6 +140,9 @@ void FunctionDecl::dump(std::ostream &out, int indent) const {
 
 void Program::dump(std::ostream &out) const {
     writeLine(out, 0, "Program");
+    for (const auto &use : uses) {
+        writeLine(out, 2, "Use(\"" + use + "\")");
+    }
     for (const auto &function : functions) {
         function.dump(out, 2);
     }

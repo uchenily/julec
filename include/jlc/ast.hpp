@@ -148,6 +148,7 @@ struct FunctionDecl {
 };
 
 struct Program {
+    std::vector<std::string> uses;
     std::vector<FunctionDecl> functions;
     void dump(std::ostream &out) const;
 };

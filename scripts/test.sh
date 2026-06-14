@@ -9,6 +9,8 @@ mkdir -p "${OUT}"
 
 "${ROOT}/scripts/jlc.sh" --emit-llvm "${ROOT}/tests/compile/return_expr.jule" > "${OUT}/return_expr.ll"
 grep -q "define i64 @main" "${OUT}/return_expr.ll"
+"${ROOT}/scripts/jlc.sh" --emit-ast "${ROOT}/tests/parse/use_decl.jule" > "${OUT}/use_decl.ast"
+grep -q 'Use("std/fmt")' "${OUT}/use_decl.ast"
 
 "${ROOT}/scripts/compile.sh" "${ROOT}/tests/compile/return_expr.jule" "${OUT}/return_expr"
 set +e
