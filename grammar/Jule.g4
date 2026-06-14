@@ -6,6 +6,8 @@ program
 
 topDecl
     : useDecl
+    | structDecl
+    | implDecl
     | functionDecl
     ;
 
@@ -15,6 +17,18 @@ useDecl
 
 functionDecl
     : FN IDENT LPAREN parameterList? RPAREN typeAnnotation? block
+    ;
+
+structDecl
+    : STRUCT IDENT LBRACE fieldDecl* RBRACE
+    ;
+
+fieldDecl
+    : IDENT COLON type terminator?
+    ;
+
+implDecl
+    : IMPL type (FOR type)? LBRACE functionDecl* RBRACE
     ;
 
 parameterList
@@ -145,6 +159,9 @@ terminator
 
 FN: 'fn';
 USE: 'use';
+STRUCT: 'struct';
+IMPL: 'impl';
+FOR: 'for';
 LET: 'let';
 MUT: 'mut';
 RETURN: 'return';

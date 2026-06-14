@@ -9,7 +9,7 @@
 
 namespace jlc {
 
-enum class TypeKind { Void, Int, Bool, String };
+enum class TypeKind { Void, Int, Bool, String, User };
 
 struct Type {
     TypeKind kind = TypeKind::Void;
@@ -174,8 +174,28 @@ struct FunctionDecl {
     void dump(std::ostream &out, int indent) const;
 };
 
+struct FieldDecl {
+    std::string name;
+    Type type;
+};
+
+struct StructDecl {
+    std::string name;
+    std::vector<FieldDecl> fields;
+    void dump(std::ostream &out, int indent) const;
+};
+
+struct ImplDecl {
+    Type traitType;
+    Type targetType;
+    std::vector<FunctionDecl> methods;
+    void dump(std::ostream &out, int indent) const;
+};
+
 struct Program {
     std::vector<std::string> uses;
+    std::vector<StructDecl> structs;
+    std::vector<ImplDecl> impls;
     std::vector<FunctionDecl> functions;
     void dump(std::ostream &out) const;
 };

@@ -34,7 +34,7 @@ Type typeFromName(const std::string &name) {
     if (name == "string") {
         return {TypeKind::String, name};
     }
-    throw std::runtime_error("unsupported type: " + name);
+    return {TypeKind::User, name};
 }
 
 std::string toString(Type type) {
@@ -168,10 +168,34 @@ void FunctionDecl::dump(std::ostream &out, int indent) const {
     }
 }
 
+void StructDecl::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Struct(" + name + ")");
+    for (const auto &field : fields) {
+        writeLine(out, indent + 2, "Field(" + field.name + ": " + toString(field.type) + ")");
+    }
+}
+
+void ImplDecl::dump(std::ostream &out, int indent) const {
+    if (targetType.kind == TypeKind::Void) {
+        writeLine(out, indent, "Impl(" + toString(traitType) + ")");
+    } else {
+        writeLine(out, indent, "Impl(" + toString(traitType) + " for " + toString(targetType) + ")");
+    }
+    for (const auto &method : methods) {
+        method.dump(out, indent + 2);
+    }
+}
+
 void Program::dump(std::ostream &out) const {
     writeLine(out, 0, "Program");
     for (const auto &use : uses) {
         writeLine(out, 2, "Use(\"" + use + "\")");
+    }
+    for (const auto &structDecl : structs) {
+        structDecl.dump(out, 2);
+    }
+    for (const auto &impl : impls) {
+        impl.dump(out, 2);
     }
     for (const auto &function : functions) {
         function.dump(out, 2);

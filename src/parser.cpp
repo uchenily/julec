@@ -68,6 +68,10 @@ public:
         for (auto *decl : ctx->topDecl()) {
             if (decl->useDecl()) {
                 program.uses.push_back(std::any_cast<std::string>(visit(decl->useDecl())));
+            } else if (decl->structDecl()) {
+                program.structs.push_back(std::any_cast<StructDecl>(visit(decl->structDecl())));
+            } else if (decl->implDecl()) {
+                program.impls.push_back(std::any_cast<ImplDecl>(visit(decl->implDecl())));
             } else {
                 program.functions.push_back(std::any_cast<FunctionDecl>(visit(decl)));
             }
@@ -79,11 +83,36 @@ public:
         if (ctx->useDecl()) {
             return visit(ctx->useDecl());
         }
+        if (ctx->structDecl()) {
+            return visit(ctx->structDecl());
+        }
+        if (ctx->implDecl()) {
+            return visit(ctx->implDecl());
+        }
         return visit(ctx->functionDecl());
     }
 
     std::any visitUseDecl(JuleParser::UseDeclContext *ctx) override {
         return unquoteString(ctx->STRING_LITERAL()->getText());
+    }
+
+    std::any visitStructDecl(JuleParser::StructDeclContext *ctx) override {
+        StructDecl decl;
+        decl.name = ctx->IDENT()->getText();
+        for (auto *field : ctx->fieldDecl()) {
+            decl.fields.push_back({field->IDENT()->getText(), typeFromName(field->type()->getText())});
+        }
+        return decl;
+    }
+
+    std::any visitImplDecl(JuleParser::ImplDeclContext *ctx) override {
+        ImplDecl decl;
+        decl.traitType = typeFromName(ctx->type(0)->getText());
+        decl.targetType = ctx->FOR() ? typeFromName(ctx->type(1)->getText()) : Type{TypeKind::Void, ""};
+        for (auto *method : ctx->functionDecl()) {
+            decl.methods.push_back(std::any_cast<FunctionDecl>(visit(method)));
+        }
+        return decl;
     }
 
     std::any visitFunctionDecl(JuleParser::FunctionDeclContext *ctx) override {

@@ -11,6 +11,9 @@ mkdir -p "${OUT}"
 grep -q "define i64 @main" "${OUT}/return_expr.ll"
 "${ROOT}/scripts/jlc.sh" --emit-ast "${ROOT}/tests/parse/use_decl.jule" > "${OUT}/use_decl.ast"
 grep -q 'Use("std/fmt")' "${OUT}/use_decl.ast"
+"${ROOT}/scripts/jlc.sh" --emit-ast "${ROOT}/tests/parse/struct_impl.jule" > "${OUT}/struct_impl.ast"
+grep -q 'Struct(Point)' "${OUT}/struct_impl.ast"
+grep -q 'Impl(Shape for Point)' "${OUT}/struct_impl.ast"
 
 "${ROOT}/scripts/compile.sh" "${ROOT}/tests/compile/return_expr.jule" "${OUT}/return_expr"
 set +e

@@ -63,6 +63,9 @@ private:
             return llvm::Type::getInt1Ty(context);
         case TypeKind::String:
             return llvm::PointerType::getUnqual(context);
+        case TypeKind::User:
+            throw std::runtime_error("user-defined types are not supported by LLVM codegen yet: " +
+                                     type.name);
         }
         throw std::runtime_error("unknown type");
     }
