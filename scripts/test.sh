@@ -7,6 +7,9 @@ mkdir -p "${OUT}"
 
 "${ROOT}/scripts/build.sh" >/dev/null
 
+"${ROOT}/scripts/jlc.sh" --emit-llvm "${ROOT}/tests/compile/return_expr.jule" > "${OUT}/return_expr.ll"
+grep -q "define i64 @main" "${OUT}/return_expr.ll"
+
 "${ROOT}/scripts/compile.sh" "${ROOT}/tests/compile/return_expr.jule" "${OUT}/return_expr"
 set +e
 "${OUT}/return_expr"

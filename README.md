@@ -22,6 +22,7 @@ results while developing.
 ./scripts/jlc.sh --emit-tokens examples/minimal.jule
 ./scripts/jlc.sh --emit-ast examples/minimal.jule
 ./scripts/jlc.sh --emit-llvm examples/minimal.jule
+./scripts/jlc.sh -o tests/out/minimal examples/minimal.jule
 ./scripts/compile.sh examples/minimal.jule tests/out/minimal
 ./scripts/test.sh
 ```
