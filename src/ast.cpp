@@ -108,6 +108,23 @@ void IfStmt::dump(std::ostream &out, int indent) const {
     }
 }
 
+void MatchStmt::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Match");
+    if (subject) {
+        writeLine(out, indent + 2, "Subject");
+        subject->dump(out, indent + 4);
+    }
+    for (const auto &matchCase : cases) {
+        writeLine(out, indent + 2, matchCase.condition ? "Case" : "Default");
+        if (matchCase.condition) {
+            matchCase.condition->dump(out, indent + 4);
+        }
+        for (const auto &stmt : matchCase.body) {
+            stmt->dump(out, indent + 4);
+        }
+    }
+}
+
 void WhileStmt::dump(std::ostream &out, int indent) const {
     writeLine(out, indent, "While");
     condition->dump(out, indent + 2);

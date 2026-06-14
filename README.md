@@ -36,5 +36,6 @@ The current subset supports:
 - `int`/`i32`/`i64`, `bool`, and `string`
 - integer, boolean, and string literals
 - `let`/`mut` declarations, assignment, `return`, blocks, `if/else`, and `while`
+- integer/boolean `match` statements with default cases
 - arithmetic, comparison, boolean, and unary expressions
 - direct function calls and built-in `println`

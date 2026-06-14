@@ -115,6 +115,9 @@ public:
         if (ctx->ifStmt()) {
             return visit(ctx->ifStmt());
         }
+        if (ctx->matchStmt()) {
+            return visit(ctx->matchStmt());
+        }
         if (ctx->whileStmt()) {
             return visit(ctx->whileStmt());
         }
@@ -156,6 +159,26 @@ public:
         return StmtPtr(std::make_shared<IfStmt>(
             std::any_cast<ExprPtr>(visit(ctx->expression())),
             buildBlock(ctx->block(0)), std::move(elseBody)));
+    }
+
+    std::any visitMatchStmt(JuleParser::MatchStmtContext *ctx) override {
+        ExprPtr subject;
+        if (ctx->expression()) {
+            subject = std::any_cast<ExprPtr>(visit(ctx->expression()));
+        }
+        std::vector<MatchCase> cases;
+        for (auto *caseCtx : ctx->matchCase()) {
+            ExprPtr condition;
+            if (caseCtx->expression()) {
+                condition = std::any_cast<ExprPtr>(visit(caseCtx->expression()));
+            }
+            std::vector<StmtPtr> body;
+            for (auto *stmt : caseCtx->statement()) {
+                body.push_back(std::any_cast<StmtPtr>(visit(stmt)));
+            }
+            cases.push_back({std::move(condition), std::move(body)});
+        }
+        return StmtPtr(std::make_shared<MatchStmt>(std::move(subject), std::move(cases)));
     }
 
     std::any visitWhileStmt(JuleParser::WhileStmtContext *ctx) override {

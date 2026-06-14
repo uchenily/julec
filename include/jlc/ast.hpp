@@ -114,6 +114,19 @@ struct IfStmt final : Stmt {
     void dump(std::ostream &out, int indent) const override;
 };
 
+struct MatchCase {
+    ExprPtr condition;
+    std::vector<StmtPtr> body;
+};
+
+struct MatchStmt final : Stmt {
+    MatchStmt(ExprPtr subject, std::vector<MatchCase> cases)
+        : subject(std::move(subject)), cases(std::move(cases)) {}
+    ExprPtr subject;
+    std::vector<MatchCase> cases;
+    void dump(std::ostream &out, int indent) const override;
+};
+
 struct WhileStmt final : Stmt {
     WhileStmt(ExprPtr condition, std::vector<StmtPtr> body)
         : condition(std::move(condition)), body(std::move(body)) {}

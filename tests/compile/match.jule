@@ -1,0 +1,17 @@
+fn main(): int {
+    let value := 3
+    match value {
+    | 1:
+        return 10
+    | 3:
+        match {
+        | value > 2:
+            return 42
+        |:
+            return 11
+        }
+    |:
+        return 1
+    }
+    return 2
+}

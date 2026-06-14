@@ -159,6 +159,10 @@ private:
             generateIf(*ifStmt);
             return;
         }
+        if (const auto *matchStmt = dynamic_cast<const MatchStmt *>(&stmt)) {
+            generateMatch(*matchStmt);
+            return;
+        }
         if (const auto *whileStmt = dynamic_cast<const WhileStmt *>(&stmt)) {
             generateWhile(*whileStmt);
             return;
@@ -209,6 +213,65 @@ private:
 
         currentFunction->insert(currentFunction->end(), mergeBlock);
         builder.SetInsertPoint(mergeBlock);
+    }
+
+    void generateMatch(const MatchStmt &stmt) {
+        llvm::Value *subject = stmt.subject ? generateExpr(*stmt.subject) : nullptr;
+        auto *endBlock = llvm::BasicBlock::Create(context, "match.end");
+        llvm::BasicBlock *nextTestBlock = nullptr;
+
+        for (size_t i = 0; i < stmt.cases.size(); ++i) {
+            const auto &matchCase = stmt.cases[i];
+            auto *caseBlock = llvm::BasicBlock::Create(context, "match.case", currentFunction);
+            const bool isLast = i + 1 == stmt.cases.size();
+            nextTestBlock = isLast ? endBlock : llvm::BasicBlock::Create(context, "match.next");
+
+            if (!matchCase.condition) {
+                builder.CreateBr(caseBlock);
+            } else {
+                llvm::Value *condition = nullptr;
+                if (subject) {
+                    condition = generateMatchEquality(subject, generateExpr(*matchCase.condition));
+                } else {
+                    condition = castValue(generateExpr(*matchCase.condition), llvm::Type::getInt1Ty(context));
+                }
+                builder.CreateCondBr(condition, caseBlock, nextTestBlock);
+            }
+
+            builder.SetInsertPoint(caseBlock);
+            generateBlock(matchCase.body);
+            if (!builder.GetInsertBlock()->getTerminator()) {
+                builder.CreateBr(endBlock);
+            }
+
+            if (!isLast) {
+                currentFunction->insert(currentFunction->end(), nextTestBlock);
+                builder.SetInsertPoint(nextTestBlock);
+            }
+        }
+
+        if (stmt.cases.empty()) {
+            builder.CreateBr(endBlock);
+        } else if (!builder.GetInsertBlock()->getTerminator() &&
+                   builder.GetInsertBlock()->getParent() == currentFunction) {
+            builder.CreateBr(endBlock);
+        }
+        currentFunction->insert(currentFunction->end(), endBlock);
+        builder.SetInsertPoint(endBlock);
+    }
+
+    llvm::Value *generateMatchEquality(llvm::Value *lhs, llvm::Value *rhs) {
+        if (lhs->getType()->isPointerTy() || rhs->getType()->isPointerTy()) {
+            throw std::runtime_error("string/object match cases are not supported yet");
+        }
+        if (lhs->getType()->isIntegerTy(1) || rhs->getType()->isIntegerTy(1)) {
+            return builder.CreateICmpEQ(castValue(lhs, llvm::Type::getInt1Ty(context)),
+                                        castValue(rhs, llvm::Type::getInt1Ty(context)),
+                                        "matcheq");
+        }
+        return builder.CreateICmpEQ(castValue(lhs, llvm::Type::getInt64Ty(context)),
+                                    castValue(rhs, llvm::Type::getInt64Ty(context)),
+                                    "matcheq");
     }
 
     void generateWhile(const WhileStmt &stmt) {

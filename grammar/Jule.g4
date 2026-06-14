@@ -42,6 +42,7 @@ statement
     | assignment
     | returnStmt
     | ifStmt
+    | matchStmt
     | whileStmt
     | blockStmt
     | exprStmt
@@ -61,6 +62,14 @@ returnStmt
 
 ifStmt
     : IF expression block (ELSE (ifStmt | block))?
+    ;
+
+matchStmt
+    : MATCH expression? LBRACE matchCase* RBRACE
+    ;
+
+matchCase
+    : BAR expression? COLON statement*
     ;
 
 whileStmt
@@ -137,6 +146,7 @@ RETURN: 'return';
 IF: 'if';
 ELSE: 'else';
 WHILE: 'while';
+MATCH: 'match';
 TRUE: 'true';
 FALSE: 'false';
 
@@ -156,6 +166,7 @@ STAR: '*';
 SLASH: '/';
 PERCENT: '%';
 BANG: '!';
+BAR: '|';
 COLON: ':';
 COMMA: ',';
 SEMI: ';';
