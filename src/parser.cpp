@@ -87,9 +87,7 @@ public:
                                            typeFromName(paramCtx->type()->getText())});
             }
         }
-        for (auto *stmt : ctx->block()->statement()) {
-            function.body.push_back(std::any_cast<StmtPtr>(visit(stmt)));
-        }
+        function.body = buildBlock(ctx->block());
         return function;
     }
 
@@ -97,8 +95,20 @@ public:
         if (ctx->variableDecl()) {
             return visit(ctx->variableDecl());
         }
+        if (ctx->assignment()) {
+            return visit(ctx->assignment());
+        }
         if (ctx->returnStmt()) {
             return visit(ctx->returnStmt());
+        }
+        if (ctx->ifStmt()) {
+            return visit(ctx->ifStmt());
+        }
+        if (ctx->whileStmt()) {
+            return visit(ctx->whileStmt());
+        }
+        if (ctx->blockStmt()) {
+            return visit(ctx->blockStmt());
         }
         return visit(ctx->exprStmt());
     }
@@ -110,12 +120,40 @@ public:
             std::any_cast<ExprPtr>(visit(ctx->expression()))));
     }
 
+    std::any visitAssignment(JuleParser::AssignmentContext *ctx) override {
+        return StmtPtr(std::make_shared<AssignStmt>(
+            ctx->IDENT()->getText(), std::any_cast<ExprPtr>(visit(ctx->expression()))));
+    }
+
     std::any visitReturnStmt(JuleParser::ReturnStmtContext *ctx) override {
         ExprPtr value;
         if (ctx->expression()) {
             value = std::any_cast<ExprPtr>(visit(ctx->expression()));
         }
         return StmtPtr(std::make_shared<ReturnStmt>(std::move(value)));
+    }
+
+    std::any visitIfStmt(JuleParser::IfStmtContext *ctx) override {
+        std::vector<StmtPtr> elseBody;
+        if (ctx->ELSE()) {
+            if (ctx->ifStmt()) {
+                elseBody.push_back(std::any_cast<StmtPtr>(visit(ctx->ifStmt())));
+            } else {
+                elseBody = buildBlock(ctx->block(1));
+            }
+        }
+        return StmtPtr(std::make_shared<IfStmt>(
+            std::any_cast<ExprPtr>(visit(ctx->expression())),
+            buildBlock(ctx->block(0)), std::move(elseBody)));
+    }
+
+    std::any visitWhileStmt(JuleParser::WhileStmtContext *ctx) override {
+        return StmtPtr(std::make_shared<WhileStmt>(
+            std::any_cast<ExprPtr>(visit(ctx->expression())), buildBlock(ctx->block())));
+    }
+
+    std::any visitBlockStmt(JuleParser::BlockStmtContext *ctx) override {
+        return StmtPtr(std::make_shared<BlockStmt>(buildBlock(ctx->block())));
     }
 
     std::any visitExprStmt(JuleParser::ExprStmtContext *ctx) override {
@@ -216,6 +254,14 @@ public:
     }
 
 private:
+    std::vector<StmtPtr> buildBlock(JuleParser::BlockContext *ctx) {
+        std::vector<StmtPtr> body;
+        for (auto *stmt : ctx->statement()) {
+            body.push_back(std::any_cast<StmtPtr>(visit(stmt)));
+        }
+        return body;
+    }
+
     template <class ContextT>
     ExprPtr buildLeftAssociative(const std::vector<ContextT *> &operands,
                                  std::vector<antlr4::tree::TerminalNode *> ops) {

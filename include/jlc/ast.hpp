@@ -90,9 +90,41 @@ struct VarDeclStmt final : Stmt {
     void dump(std::ostream &out, int indent) const override;
 };
 
+struct AssignStmt final : Stmt {
+    AssignStmt(std::string name, ExprPtr value)
+        : name(std::move(name)), value(std::move(value)) {}
+    std::string name;
+    ExprPtr value;
+    void dump(std::ostream &out, int indent) const override;
+};
+
 struct ReturnStmt final : Stmt {
     explicit ReturnStmt(ExprPtr value) : value(std::move(value)) {}
     ExprPtr value;
+    void dump(std::ostream &out, int indent) const override;
+};
+
+struct IfStmt final : Stmt {
+    IfStmt(ExprPtr condition, std::vector<StmtPtr> thenBody, std::vector<StmtPtr> elseBody)
+        : condition(std::move(condition)), thenBody(std::move(thenBody)),
+          elseBody(std::move(elseBody)) {}
+    ExprPtr condition;
+    std::vector<StmtPtr> thenBody;
+    std::vector<StmtPtr> elseBody;
+    void dump(std::ostream &out, int indent) const override;
+};
+
+struct WhileStmt final : Stmt {
+    WhileStmt(ExprPtr condition, std::vector<StmtPtr> body)
+        : condition(std::move(condition)), body(std::move(body)) {}
+    ExprPtr condition;
+    std::vector<StmtPtr> body;
+    void dump(std::ostream &out, int indent) const override;
+};
+
+struct BlockStmt final : Stmt {
+    explicit BlockStmt(std::vector<StmtPtr> body) : body(std::move(body)) {}
+    std::vector<StmtPtr> body;
     void dump(std::ostream &out, int indent) const override;
 };
 

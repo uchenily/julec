@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT="${ROOT}/tests/out"
+mkdir -p "${OUT}"
+
+"${ROOT}/scripts/build.sh" >/dev/null
+
+"${ROOT}/scripts/compile.sh" "${ROOT}/tests/compile/return_expr.jule" "${OUT}/return_expr"
+set +e
+"${OUT}/return_expr"
+code=$?
+set -e
+[[ "${code}" -eq 42 ]]
+
+"${ROOT}/scripts/compile.sh" "${ROOT}/tests/compile/control_flow.jule" "${OUT}/control_flow"
+set +e
+"${OUT}/control_flow"
+code=$?
+set -e
+[[ "${code}" -eq 9 ]]
+
+"${ROOT}/scripts/compile.sh" "${ROOT}/tests/compile/functions_println.jule" "${OUT}/functions_println"
+"${OUT}/functions_println" > "${OUT}/functions_println.stdout"
+diff -u <(printf "answer\n42\n") "${OUT}/functions_println.stdout"
+
+echo "all Jule compile tests passed"

@@ -14,6 +14,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <unordered_map>
+#include <vector>
 
 namespace jlc {
 namespace {
@@ -45,6 +46,11 @@ public:
     }
 
 private:
+    struct Symbol {
+        llvm::AllocaInst *alloca = nullptr;
+        llvm::Type *type = nullptr;
+    };
+
     llvm::Type *llvmType(Type type) {
         switch (type.kind) {
         case TypeKind::Void:
@@ -89,6 +95,15 @@ private:
         }
         auto *entry = llvm::BasicBlock::Create(context, "entry", currentFunction);
         builder.SetInsertPoint(entry);
+        scopes.clear();
+        pushScope();
+
+        size_t paramIndex = 0;
+        for (auto &arg : currentFunction->args()) {
+            auto *alloca = createEntryAlloca(arg.getType(), arg.getName().str());
+            builder.CreateStore(&arg, alloca);
+            scopes.back()[function.params[paramIndex++].name] = {alloca, arg.getType()};
+        }
 
         for (const auto &stmt : function.body) {
             generateStmt(*stmt);
@@ -108,25 +123,113 @@ private:
         }
 
         currentFunction = nullptr;
+        scopes.clear();
     }
 
     void generateStmt(const Stmt &stmt) {
         if (const auto *ret = dynamic_cast<const ReturnStmt *>(&stmt)) {
             if (ret->value) {
+                if (currentFunction->getReturnType()->isVoidTy()) {
+                    throw std::runtime_error("void function cannot return a value");
+                }
                 builder.CreateRet(castValue(generateExpr(*ret->value), currentFunction->getReturnType()));
             } else {
-                builder.CreateRetVoid();
+                if (currentFunction->getReturnType()->isVoidTy()) {
+                    builder.CreateRetVoid();
+                } else {
+                    builder.CreateRet(llvm::Constant::getNullValue(currentFunction->getReturnType()));
+                }
             }
+            return;
+        }
+        if (const auto *decl = dynamic_cast<const VarDeclStmt *>(&stmt)) {
+            llvm::Value *init = generateExpr(*decl->init);
+            llvm::Type *storageType = decl->type.kind == TypeKind::Void ? init->getType() : llvmType(decl->type);
+            auto *alloca = createEntryAlloca(storageType, decl->name);
+            builder.CreateStore(castValue(init, storageType), alloca);
+            scopes.back()[decl->name] = {alloca, storageType};
+            return;
+        }
+        if (const auto *assign = dynamic_cast<const AssignStmt *>(&stmt)) {
+            Symbol symbol = lookup(assign->name);
+            builder.CreateStore(castValue(generateExpr(*assign->value), symbol.type), symbol.alloca);
+            return;
+        }
+        if (const auto *ifStmt = dynamic_cast<const IfStmt *>(&stmt)) {
+            generateIf(*ifStmt);
+            return;
+        }
+        if (const auto *whileStmt = dynamic_cast<const WhileStmt *>(&stmt)) {
+            generateWhile(*whileStmt);
+            return;
+        }
+        if (const auto *block = dynamic_cast<const BlockStmt *>(&stmt)) {
+            generateBlock(block->body);
             return;
         }
         if (const auto *expr = dynamic_cast<const ExprStmt *>(&stmt)) {
             (void)generateExpr(*expr->expr);
             return;
         }
-        if (dynamic_cast<const VarDeclStmt *>(&stmt)) {
-            throw std::runtime_error("variable declarations are not supported in this stage");
-        }
         throw std::runtime_error("unsupported statement");
+    }
+
+    void generateBlock(const std::vector<StmtPtr> &body) {
+        pushScope();
+        for (const auto &stmt : body) {
+            generateStmt(*stmt);
+            if (builder.GetInsertBlock()->getTerminator()) {
+                break;
+            }
+        }
+        popScope();
+    }
+
+    void generateIf(const IfStmt &stmt) {
+        llvm::Value *condition = castValue(generateExpr(*stmt.condition), llvm::Type::getInt1Ty(context));
+        auto *thenBlock = llvm::BasicBlock::Create(context, "if.then", currentFunction);
+        auto *elseBlock = llvm::BasicBlock::Create(context, "if.else");
+        auto *mergeBlock = llvm::BasicBlock::Create(context, "if.end");
+        builder.CreateCondBr(condition, thenBlock, elseBlock);
+
+        builder.SetInsertPoint(thenBlock);
+        generateBlock(stmt.thenBody);
+        if (!builder.GetInsertBlock()->getTerminator()) {
+            builder.CreateBr(mergeBlock);
+        }
+
+        currentFunction->insert(currentFunction->end(), elseBlock);
+        builder.SetInsertPoint(elseBlock);
+        if (!stmt.elseBody.empty()) {
+            generateBlock(stmt.elseBody);
+        }
+        if (!builder.GetInsertBlock()->getTerminator()) {
+            builder.CreateBr(mergeBlock);
+        }
+
+        currentFunction->insert(currentFunction->end(), mergeBlock);
+        builder.SetInsertPoint(mergeBlock);
+    }
+
+    void generateWhile(const WhileStmt &stmt) {
+        auto *conditionBlock = llvm::BasicBlock::Create(context, "while.cond", currentFunction);
+        auto *bodyBlock = llvm::BasicBlock::Create(context, "while.body");
+        auto *endBlock = llvm::BasicBlock::Create(context, "while.end");
+        builder.CreateBr(conditionBlock);
+
+        builder.SetInsertPoint(conditionBlock);
+        llvm::Value *condition = castValue(generateExpr(*stmt.condition), llvm::Type::getInt1Ty(context));
+        builder.CreateCondBr(condition, bodyBlock, endBlock);
+
+        currentFunction->insert(currentFunction->end(), bodyBlock);
+        builder.SetInsertPoint(bodyBlock);
+        generateBlock(stmt.body);
+        if (!builder.GetInsertBlock()->getTerminator()) {
+            builder.CreateBr(conditionBlock);
+        }
+
+        currentFunction->insert(currentFunction->end(), endBlock);
+        builder.SetInsertPoint(endBlock);
     }
 
     llvm::Value *generateExpr(const Expr &expr) {
@@ -135,6 +238,9 @@ private:
         }
         if (const auto *boolean = dynamic_cast<const BoolExpr *>(&expr)) {
             return llvm::ConstantInt::get(llvm::Type::getInt1Ty(context), boolean->value);
+        }
+        if (const auto *string = dynamic_cast<const StringExpr *>(&expr)) {
+            return builder.CreateGlobalStringPtr(string->value, "str");
         }
         if (const auto *unary = dynamic_cast<const UnaryExpr *>(&expr)) {
             llvm::Value *operand = generateExpr(*unary->operand);
@@ -150,12 +256,62 @@ private:
             return generateBinary(*binary);
         }
         if (const auto *name = dynamic_cast<const NameExpr *>(&expr)) {
-            throw std::runtime_error("unknown name in this stage: " + name->name);
+            Symbol symbol = lookup(name->name);
+            return builder.CreateLoad(symbol.type, symbol.alloca, name->name);
         }
-        if (dynamic_cast<const StringExpr *>(&expr) || dynamic_cast<const CallExpr *>(&expr)) {
-            throw std::runtime_error("strings and calls are not supported in this stage");
+        if (const auto *call = dynamic_cast<const CallExpr *>(&expr)) {
+            return generateCall(*call);
         }
         throw std::runtime_error("unsupported expression");
+    }
+
+    llvm::Value *generateCall(const CallExpr &call) {
+        const auto *callee = dynamic_cast<const NameExpr *>(call.callee.get());
+        if (!callee) {
+            throw std::runtime_error("only direct function calls are supported");
+        }
+        if (callee->name == "println") {
+            return generatePrintln(call);
+        }
+        llvm::Function *function = module.getFunction(callee->name);
+        if (!function) {
+            throw std::runtime_error("unknown function: " + callee->name);
+        }
+        if (function->arg_size() != call.args.size()) {
+            throw std::runtime_error("wrong number of arguments for function: " + callee->name);
+        }
+        std::vector<llvm::Value *> args;
+        size_t index = 0;
+        for (const auto &arg : call.args) {
+            llvm::Type *target = function->getArg(index++)->getType();
+            args.push_back(castValue(generateExpr(*arg), target));
+        }
+        return builder.CreateCall(function, args, callee->name + ".call");
+    }
+
+    llvm::Value *generatePrintln(const CallExpr &call) {
+        if (call.args.size() != 1) {
+            throw std::runtime_error("println expects exactly one argument");
+        }
+        llvm::Value *value = generateExpr(*call.args.front());
+        llvm::Value *format = nullptr;
+        std::vector<llvm::Value *> args;
+        if (value->getType()->isIntegerTy(1)) {
+            format = builder.CreateGlobalStringPtr("%ld\n", "fmt.bool");
+            args.push_back(format);
+            args.push_back(castValue(value, llvm::Type::getInt64Ty(context)));
+        } else if (value->getType()->isIntegerTy()) {
+            format = builder.CreateGlobalStringPtr("%ld\n", "fmt.int");
+            args.push_back(format);
+            args.push_back(castValue(value, llvm::Type::getInt64Ty(context)));
+        } else if (value->getType()->isPointerTy()) {
+            format = builder.CreateGlobalStringPtr("%s\n", "fmt.str");
+            args.push_back(format);
+            args.push_back(value);
+        } else {
+            throw std::runtime_error("unsupported println argument");
+        }
+        return builder.CreateCall(printfFunction(), args, "println.call");
     }
 
     llvm::Value *generateBinary(const BinaryExpr &binary) {
@@ -232,13 +388,43 @@ private:
         if (value->getType()->isIntegerTy(32) && target->isIntegerTy(64)) {
             return builder.CreateSExt(value, target, "sexttmp");
         }
+        if (value->getType()->isPointerTy() && target->isPointerTy()) {
+            return value;
+        }
         throw std::runtime_error("cannot cast LLVM value");
     }
+
+    llvm::FunctionCallee printfFunction() {
+        auto *type = llvm::FunctionType::get(
+            llvm::Type::getInt32Ty(context),
+            {llvm::PointerType::getUnqual(context)}, true);
+        return module.getOrInsertFunction("printf", type);
+    }
+
+    llvm::AllocaInst *createEntryAlloca(llvm::Type *type, const std::string &name) {
+        llvm::IRBuilder<> entryBuilder(&currentFunction->getEntryBlock(),
+                                       currentFunction->getEntryBlock().begin());
+        return entryBuilder.CreateAlloca(type, nullptr, name);
+    }
+
+    Symbol lookup(const std::string &name) {
+        for (auto scope = scopes.rbegin(); scope != scopes.rend(); ++scope) {
+            auto it = scope->find(name);
+            if (it != scope->end()) {
+                return it->second;
+            }
+        }
+        throw std::runtime_error("unknown name: " + name);
+    }
+
+    void pushScope() { scopes.emplace_back(); }
+    void popScope() { scopes.pop_back(); }
 
     llvm::LLVMContext context;
     llvm::Module module;
     llvm::IRBuilder<> builder;
     llvm::Function *currentFunction = nullptr;
+    std::vector<std::unordered_map<std::string, Symbol>> scopes;
 };
 
 } // namespace

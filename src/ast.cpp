@@ -25,6 +25,9 @@ Type typeFromName(const std::string &name) {
     if (name == "int" || name == "i64") {
         return {TypeKind::Int, name};
     }
+    if (name == "i32") {
+        return {TypeKind::Int, name};
+    }
     if (name == "bool") {
         return {TypeKind::Bool, name};
     }
@@ -78,10 +81,45 @@ void VarDeclStmt::dump(std::ostream &out, int indent) const {
     init->dump(out, indent + 2);
 }
 
+void AssignStmt::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Assign(" + name + ")");
+    value->dump(out, indent + 2);
+}
+
 void ReturnStmt::dump(std::ostream &out, int indent) const {
     writeLine(out, indent, "Return");
     if (value) {
         value->dump(out, indent + 2);
+    }
+}
+
+void IfStmt::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "If");
+    condition->dump(out, indent + 2);
+    writeLine(out, indent + 2, "Then");
+    for (const auto &stmt : thenBody) {
+        stmt->dump(out, indent + 4);
+    }
+    if (!elseBody.empty()) {
+        writeLine(out, indent + 2, "Else");
+        for (const auto &stmt : elseBody) {
+            stmt->dump(out, indent + 4);
+        }
+    }
+}
+
+void WhileStmt::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "While");
+    condition->dump(out, indent + 2);
+    for (const auto &stmt : body) {
+        stmt->dump(out, indent + 2);
+    }
+}
+
+void BlockStmt::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Block");
+    for (const auto &stmt : body) {
+        stmt->dump(out, indent + 2);
     }
 }
 

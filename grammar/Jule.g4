@@ -34,7 +34,11 @@ block
 
 statement
     : variableDecl
+    | assignment
     | returnStmt
+    | ifStmt
+    | whileStmt
+    | blockStmt
     | exprStmt
     ;
 
@@ -42,8 +46,24 @@ variableDecl
     : (LET | MUT) IDENT (COLON type)? (DECLARE_ASSIGN | ASSIGN) expression terminator?
     ;
 
+assignment
+    : IDENT ASSIGN expression terminator?
+    ;
+
 returnStmt
     : RETURN expression? terminator?
+    ;
+
+ifStmt
+    : IF expression block (ELSE (ifStmt | block))?
+    ;
+
+whileStmt
+    : WHILE expression block
+    ;
+
+blockStmt
+    : block
     ;
 
 exprStmt
@@ -108,6 +128,9 @@ FN: 'fn';
 LET: 'let';
 MUT: 'mut';
 RETURN: 'return';
+IF: 'if';
+ELSE: 'else';
+WHILE: 'while';
 TRUE: 'true';
 FALSE: 'false';
 

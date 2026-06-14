@@ -21,10 +21,18 @@ results while developing.
 ```bash
 ./scripts/jlc.sh --emit-tokens examples/minimal.jule
 ./scripts/jlc.sh --emit-ast examples/minimal.jule
+./scripts/jlc.sh --emit-llvm examples/minimal.jule
+./scripts/compile.sh examples/minimal.jule tests/out/minimal
+./scripts/test.sh
 ```
 
 ## Supported subset
 
-The first stage recognizes function declarations, typed parameters and return
-types, integer/bool/string literals, `let`/`mut` declarations, `return`, calls,
-and common unary/binary expressions.
+The current subset supports:
+
+- function declarations with typed parameters and optional return type
+- `int`/`i32`/`i64`, `bool`, and `string`
+- integer, boolean, and string literals
+- `let`/`mut` declarations, assignment, `return`, blocks, `if/else`, and `while`
+- arithmetic, comparison, boolean, and unary expressions
+- direct function calls and built-in `println`
