@@ -72,6 +72,20 @@ struct CallExpr final : Expr {
     void dump(std::ostream &out, int indent) const override;
 };
 
+struct IndexExpr final : Expr {
+    IndexExpr(ExprPtr collection, ExprPtr index)
+        : collection(std::move(collection)), index(std::move(index)) {}
+    ExprPtr collection;
+    ExprPtr index;
+    void dump(std::ostream &out, int indent) const override;
+};
+
+struct ArrayExpr final : Expr {
+    explicit ArrayExpr(std::vector<ExprPtr> elements) : elements(std::move(elements)) {}
+    std::vector<ExprPtr> elements;
+    void dump(std::ostream &out, int indent) const override;
+};
+
 struct Stmt {
     virtual ~Stmt() = default;
     virtual void dump(std::ostream &out, int indent) const = 0;

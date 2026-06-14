@@ -49,6 +49,8 @@ private:
     struct Symbol {
         llvm::AllocaInst *alloca = nullptr;
         llvm::Type *type = nullptr;
+        llvm::ArrayType *arrayType = nullptr;
+        size_t arrayLength = 0;
     };
 
     llvm::Type *llvmType(Type type) {
@@ -143,6 +145,15 @@ private:
             return;
         }
         if (const auto *decl = dynamic_cast<const VarDeclStmt *>(&stmt)) {
+            if (const auto *array = dynamic_cast<const ArrayExpr *>(decl->init.get())) {
+                if (decl->type.kind != TypeKind::Void) {
+                    throw std::runtime_error("explicit array types are not supported yet");
+                }
+                auto [alloca, arrayType] = generateArrayStorage(*array, decl->name);
+                scopes.back()[decl->name] = {
+                    alloca, llvm::PointerType::getUnqual(context), arrayType, array->elements.size()};
+                return;
+            }
             llvm::Value *init = generateExpr(*decl->init);
             llvm::Type *storageType = decl->type.kind == TypeKind::Void ? init->getType() : llvmType(decl->type);
             auto *alloca = createEntryAlloca(storageType, decl->name);
@@ -320,10 +331,19 @@ private:
         }
         if (const auto *name = dynamic_cast<const NameExpr *>(&expr)) {
             Symbol symbol = lookup(name->name);
+            if (symbol.arrayType) {
+                return symbol.alloca;
+            }
             return builder.CreateLoad(symbol.type, symbol.alloca, name->name);
         }
         if (const auto *call = dynamic_cast<const CallExpr *>(&expr)) {
             return generateCall(*call);
+        }
+        if (const auto *index = dynamic_cast<const IndexExpr *>(&expr)) {
+            return generateIndex(*index);
+        }
+        if (const auto *array = dynamic_cast<const ArrayExpr *>(&expr)) {
+            return generateArrayStorage(*array, "array.literal").first;
         }
         throw std::runtime_error("unsupported expression");
     }
@@ -335,6 +355,9 @@ private:
         }
         if (callee->name == "println") {
             return generatePrintln(call);
+        }
+        if (callee->name == "len") {
+            return generateLen(call);
         }
         llvm::Function *function = module.getFunction(callee->name);
         if (!function) {
@@ -350,6 +373,54 @@ private:
             args.push_back(castValue(generateExpr(*arg), target));
         }
         return builder.CreateCall(function, args, callee->name + ".call");
+    }
+
+    llvm::Value *generateLen(const CallExpr &call) {
+        if (call.args.size() != 1) {
+            throw std::runtime_error("len expects exactly one argument");
+        }
+        const auto *name = dynamic_cast<const NameExpr *>(call.args.front().get());
+        if (!name) {
+            throw std::runtime_error("len currently expects an array variable");
+        }
+        Symbol symbol = lookup(name->name);
+        if (!symbol.arrayType) {
+            throw std::runtime_error("len currently supports arrays only");
+        }
+        return llvm::ConstantInt::get(llvm::Type::getInt64Ty(context), symbol.arrayLength);
+    }
+
+    llvm::Value *generateIndex(const IndexExpr &index) {
+        const auto *name = dynamic_cast<const NameExpr *>(index.collection.get());
+        if (!name) {
+            throw std::runtime_error("indexing currently expects an array variable");
+        }
+        Symbol symbol = lookup(name->name);
+        if (!symbol.arrayType) {
+            throw std::runtime_error("indexing currently supports arrays only");
+        }
+        llvm::Value *offset = castValue(generateExpr(*index.index), llvm::Type::getInt64Ty(context));
+        llvm::Value *elementPtr = builder.CreateInBoundsGEP(
+            symbol.arrayType, symbol.alloca,
+            {llvm::ConstantInt::get(llvm::Type::getInt64Ty(context), 0), offset},
+            name->name + ".elem");
+        return builder.CreateLoad(symbol.arrayType->getElementType(), elementPtr, name->name + ".load");
+    }
+
+    std::pair<llvm::AllocaInst *, llvm::ArrayType *>
+    generateArrayStorage(const ArrayExpr &array, const std::string &name) {
+        auto *elementType = llvm::Type::getInt64Ty(context);
+        auto *arrayType = llvm::ArrayType::get(elementType, array.elements.size());
+        auto *alloca = createEntryAlloca(arrayType, name);
+        for (size_t i = 0; i < array.elements.size(); ++i) {
+            llvm::Value *elementPtr = builder.CreateInBoundsGEP(
+                arrayType, alloca,
+                {llvm::ConstantInt::get(llvm::Type::getInt64Ty(context), 0),
+                 llvm::ConstantInt::get(llvm::Type::getInt64Ty(context), i)},
+                name + ".elem");
+            builder.CreateStore(castValue(generateExpr(*array.elements[i]), elementType), elementPtr);
+        }
+        return {alloca, arrayType};
     }
 
     llvm::Value *generatePrintln(const CallExpr &call) {

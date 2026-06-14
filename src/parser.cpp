@@ -258,12 +258,28 @@ public:
 
     std::any visitCall(JuleParser::CallContext *ctx) override {
         ExprPtr expr = std::any_cast<ExprPtr>(visit(ctx->primary()));
-        for (auto *argsCtx : ctx->argumentList()) {
-            std::vector<ExprPtr> args;
-            for (auto *argCtx : argsCtx->expression()) {
-                args.push_back(std::any_cast<ExprPtr>(visit(argCtx)));
+        size_t argIndex = 0;
+        size_t childIndex = 1;
+        while (childIndex < ctx->children.size()) {
+            const std::string marker = ctx->children[childIndex]->getText();
+            if (marker == "(") {
+                std::vector<ExprPtr> args;
+                if (argIndex < ctx->argumentList().size()) {
+                    for (auto *argCtx : ctx->argumentList(argIndex)->expression()) {
+                        args.push_back(std::any_cast<ExprPtr>(visit(argCtx)));
+                    }
+                    ++argIndex;
+                }
+                expr = std::make_shared<CallExpr>(std::move(expr), std::move(args));
+                childIndex += 3;
+            } else if (marker == "[") {
+                auto *indexExpr = dynamic_cast<JuleParser::ExpressionContext *>(ctx->children[childIndex + 1]);
+                expr = std::make_shared<IndexExpr>(std::move(expr),
+                                                   std::any_cast<ExprPtr>(visit(indexExpr)));
+                childIndex += 3;
+            } else {
+                ++childIndex;
             }
-            expr = std::make_shared<CallExpr>(std::move(expr), std::move(args));
         }
         return expr;
     }
@@ -281,10 +297,23 @@ public:
         if (ctx->FALSE()) {
             return ExprPtr(std::make_shared<BoolExpr>(false));
         }
+        if (ctx->arrayLiteral()) {
+            return visit(ctx->arrayLiteral());
+        }
         if (ctx->IDENT()) {
             return ExprPtr(std::make_shared<NameExpr>(ctx->IDENT()->getText()));
         }
         return visit(ctx->expression());
+    }
+
+    std::any visitArrayLiteral(JuleParser::ArrayLiteralContext *ctx) override {
+        std::vector<ExprPtr> elements;
+        if (ctx->argumentList()) {
+            for (auto *element : ctx->argumentList()->expression()) {
+                elements.push_back(std::any_cast<ExprPtr>(visit(element)));
+            }
+        }
+        return ExprPtr(std::make_shared<ArrayExpr>(std::move(elements)));
     }
 
 private:

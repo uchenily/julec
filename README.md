@@ -39,3 +39,4 @@ The current subset supports:
 - integer/boolean `match` statements with default cases
 - arithmetic, comparison, boolean, and unary expressions
 - direct function calls and built-in `println`
+- short integer array literals, array indexing, and `len(array)`

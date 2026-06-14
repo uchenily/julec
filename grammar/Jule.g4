@@ -118,7 +118,7 @@ unary
     ;
 
 call
-    : primary (LPAREN argumentList? RPAREN)*
+    : primary ((LPAREN argumentList? RPAREN) | (LBRACK expression RBRACK))*
     ;
 
 argumentList
@@ -130,8 +130,13 @@ primary
     | STRING_LITERAL
     | TRUE
     | FALSE
+    | arrayLiteral
     | IDENT
     | LPAREN expression RPAREN
+    ;
+
+arrayLiteral
+    : LBRACK argumentList? RBRACK
     ;
 
 terminator
@@ -174,6 +179,8 @@ LPAREN: '(';
 RPAREN: ')';
 LBRACE: '{';
 RBRACE: '}';
+LBRACK: '[';
+RBRACK: ']';
 
 IDENT
     : [a-zA-Z_][a-zA-Z_0-9]*

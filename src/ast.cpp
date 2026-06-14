@@ -76,6 +76,19 @@ void CallExpr::dump(std::ostream &out, int indent) const {
     }
 }
 
+void IndexExpr::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Index");
+    collection->dump(out, indent + 2);
+    index->dump(out, indent + 2);
+}
+
+void ArrayExpr::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Array");
+    for (const auto &element : elements) {
+        element->dump(out, indent + 2);
+    }
+}
+
 void VarDeclStmt::dump(std::ostream &out, int indent) const {
     writeLine(out, indent, std::string(isMutable ? "MutDecl(" : "LetDecl(") + name + ": " + toString(type) + ")");
     init->dump(out, indent + 2);
