@@ -188,7 +188,7 @@ functionLiteral
     ;
 
 qualifiedName
-    : IDENT (DOT IDENT)*
+    : IDENT ((DOT | SCOPE) IDENT)*
     ;
 
 arrayLiteral
@@ -219,6 +219,7 @@ TRUE: 'true';
 FALSE: 'false';
 
 DECLARE_ASSIGN: ':=';
+SCOPE: '::';
 OR_OR: '||';
 AND_AND: '&&';
 EQUAL: '==';

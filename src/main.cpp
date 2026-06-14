@@ -112,7 +112,7 @@ int main(int argc, char **argv) {
             return 0;
         }
 
-        auto result = jlc::parseFile(sourcePath);
+        auto result = jlc::parsePackage(sourcePath);
         if (mode == Mode::Ast) {
             result.program.dump(std::cout);
         } else if (mode == Mode::LLVM) {

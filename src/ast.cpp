@@ -245,4 +245,14 @@ void Program::dump(std::ostream &out) const {
     }
 }
 
+void mergeProgram(Program &target, Program source) {
+    target.uses.insert(target.uses.end(), source.uses.begin(), source.uses.end());
+    target.structs.insert(target.structs.end(), source.structs.begin(), source.structs.end());
+    target.enums.insert(target.enums.end(), source.enums.begin(), source.enums.end());
+    target.traits.insert(target.traits.end(), source.traits.begin(), source.traits.end());
+    target.types.insert(target.types.end(), source.types.begin(), source.types.end());
+    target.impls.insert(target.impls.end(), source.impls.begin(), source.impls.end());
+    target.functions.insert(target.functions.end(), source.functions.begin(), source.functions.end());
+}
+
 } // namespace jlc

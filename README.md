@@ -42,5 +42,7 @@ The current subset supports:
 - integer `enum` declarations and `Enum.member` constants
 - arithmetic, comparison, boolean, and unary expressions
 - direct function calls and built-in `println`
+- package/module imports from `lib/` with `module::Name` qualified calls
+- a small `std` library skeleton for `fmt`, `io`, `os`, `sys`, `strings`, and `builtin`
 - short integer array literals, array indexing, and `len(array)`
 - zero-capture anonymous function literals with immediate calls

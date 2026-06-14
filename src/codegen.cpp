@@ -442,8 +442,23 @@ private:
         if (callee->name == "println") {
             return generatePrintln(call);
         }
+        if (callee->name == "print") {
+            return generatePrint(call, false);
+        }
+        if (callee->name == "fmt::Println" || callee->name == "io::Println") {
+            return generatePrint(call, true);
+        }
+        if (callee->name == "fmt::Print" || callee->name == "io::Print") {
+            return generatePrint(call, false);
+        }
+        if (callee->name == "os::Exit") {
+            return generateExit(call);
+        }
         if (callee->name == "len") {
             return generateLen(call);
+        }
+        if (callee->name == "strings::Len") {
+            return generateStringLen(call);
         }
         llvm::Function *function = module.getFunction(callee->name);
         if (!function) {
@@ -563,28 +578,59 @@ private:
     }
 
     llvm::Value *generatePrintln(const CallExpr &call) {
+        return generatePrint(call, true);
+    }
+
+    llvm::Value *generatePrint(const CallExpr &call, bool newline) {
         if (call.args.size() != 1) {
-            throw std::runtime_error("println expects exactly one argument");
+            throw std::runtime_error("print expects exactly one argument");
         }
         llvm::Value *value = generateExpr(*call.args.front());
         llvm::Value *format = nullptr;
         std::vector<llvm::Value *> args;
         if (value->getType()->isIntegerTy(1)) {
-            format = builder.CreateGlobalStringPtr("%ld\n", "fmt.bool");
+            format = builder.CreateGlobalStringPtr(newline ? "%ld\n" : "%ld", "fmt.bool");
             args.push_back(format);
             args.push_back(castValue(value, llvm::Type::getInt64Ty(context)));
         } else if (value->getType()->isIntegerTy()) {
-            format = builder.CreateGlobalStringPtr("%ld\n", "fmt.int");
+            format = builder.CreateGlobalStringPtr(newline ? "%ld\n" : "%ld", "fmt.int");
             args.push_back(format);
             args.push_back(castValue(value, llvm::Type::getInt64Ty(context)));
         } else if (value->getType()->isPointerTy()) {
-            format = builder.CreateGlobalStringPtr("%s\n", "fmt.str");
+            format = builder.CreateGlobalStringPtr(newline ? "%s\n" : "%s", "fmt.str");
             args.push_back(format);
             args.push_back(value);
         } else {
-            throw std::runtime_error("unsupported println argument");
+            throw std::runtime_error("unsupported print argument");
         }
-        return builder.CreateCall(printfFunction(), args, "println.call");
+        return builder.CreateCall(printfFunction(), args, "print.call");
+    }
+
+    llvm::Value *generateExit(const CallExpr &call) {
+        if (call.args.size() != 1) {
+            throw std::runtime_error("os::Exit expects exactly one argument");
+        }
+        llvm::Value *code = castValue(generateExpr(*call.args.front()), llvm::Type::getInt32Ty(context));
+        auto *type = llvm::FunctionType::get(llvm::Type::getVoidTy(context),
+                                             {llvm::Type::getInt32Ty(context)}, false);
+        auto callee = module.getOrInsertFunction("exit", type);
+        auto *result = builder.CreateCall(callee, {code});
+        builder.CreateUnreachable();
+        return result;
+    }
+
+    llvm::Value *generateStringLen(const CallExpr &call) {
+        if (call.args.size() != 1) {
+            throw std::runtime_error("strings::Len expects exactly one argument");
+        }
+        llvm::Value *value = generateExpr(*call.args.front());
+        if (!value->getType()->isPointerTy()) {
+            throw std::runtime_error("strings::Len expects a string");
+        }
+        auto *type = llvm::FunctionType::get(llvm::Type::getInt64Ty(context),
+                                             {llvm::PointerType::getUnqual(context)}, false);
+        auto callee = module.getOrInsertFunction("strlen", type);
+        return builder.CreateCall(callee, {value}, "strlen.call");
     }
 
     llvm::Value *generateBinary(const BinaryExpr &binary) {

@@ -237,6 +237,7 @@ struct Program {
     void dump(std::ostream &out) const;
 };
 
+void mergeProgram(Program &target, Program source);
 Type typeFromName(const std::string &name);
 std::string toString(Type type);
 

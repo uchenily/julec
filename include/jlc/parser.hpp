@@ -13,5 +13,6 @@ struct ParseResult {
 
 void dumpTokens(const std::filesystem::path &sourcePath, std::ostream &out);
 ParseResult parseFile(const std::filesystem::path &sourcePath);
+ParseResult parsePackage(const std::filesystem::path &sourcePath);
 
 } // namespace jlc

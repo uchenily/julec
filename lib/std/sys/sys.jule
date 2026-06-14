@@ -1,0 +1,7 @@
+fn Arch(): string {
+    return "native"
+}
+
+fn OS(): string {
+    return "native"
+}

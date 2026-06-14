@@ -8,6 +8,8 @@
 
 #include <fstream>
 #include <algorithm>
+#include <cstdlib>
+#include <set>
 #include <stdexcept>
 
 namespace jlc {
@@ -59,6 +61,40 @@ std::string unquoteString(const std::string &text) {
         }
     }
     return out;
+}
+
+std::string moduleAlias(const std::string &modulePath) {
+    const auto pos = modulePath.find_last_of('/');
+    return pos == std::string::npos ? modulePath : modulePath.substr(pos + 1);
+}
+
+std::filesystem::path libraryRoot() {
+    if (const char *env = std::getenv("JLC_LIB")) {
+        return env;
+    }
+    return std::filesystem::current_path() / "lib";
+}
+
+std::filesystem::path resolveModule(const std::filesystem::path &sourceDir,
+                                    const std::string &modulePath) {
+    const std::vector<std::filesystem::path> candidates = {
+        sourceDir / (modulePath + ".jule"),
+        sourceDir / modulePath / (moduleAlias(modulePath) + ".jule"),
+        libraryRoot() / (modulePath + ".jule"),
+        libraryRoot() / modulePath / (moduleAlias(modulePath) + ".jule"),
+    };
+    for (const auto &candidate : candidates) {
+        if (std::filesystem::exists(candidate)) {
+            return candidate;
+        }
+    }
+    throw std::runtime_error("module not found: " + modulePath);
+}
+
+void prefixFunctionNames(Program &program, const std::string &prefix) {
+    for (auto &function : program.functions) {
+        function.name = prefix + "::" + function.name;
+    }
 }
 
 class AstBuilder final : public JuleBaseVisitor {
@@ -490,6 +526,35 @@ ParseResult parseFile(const std::filesystem::path &sourcePath) {
     auto *tree = parser.program();
     AstBuilder builder;
     return {std::any_cast<Program>(builder.visit(tree))};
+}
+
+Program parsePackageImpl(const std::filesystem::path &sourcePath,
+                         std::set<std::filesystem::path> &seen,
+                         const std::string &modulePrefix) {
+    const auto canonical = std::filesystem::weakly_canonical(sourcePath);
+    if (seen.contains(canonical)) {
+        return {};
+    }
+    seen.insert(canonical);
+
+    Program program = parseFile(canonical).program;
+    Program merged;
+    for (const auto &use : program.uses) {
+        auto moduleFile = resolveModule(canonical.parent_path(), use);
+        Program moduleProgram = parsePackageImpl(moduleFile, seen, moduleAlias(use));
+        mergeProgram(merged, std::move(moduleProgram));
+    }
+    if (!modulePrefix.empty()) {
+        prefixFunctionNames(program, modulePrefix);
+        program.uses.clear();
+    }
+    mergeProgram(merged, std::move(program));
+    return merged;
+}
+
+ParseResult parsePackage(const std::filesystem::path &sourcePath) {
+    std::set<std::filesystem::path> seen;
+    return {parsePackageImpl(sourcePath, seen, "")};
 }
 
 } // namespace jlc

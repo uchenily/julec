@@ -1,0 +1,15 @@
+use "std/fmt"
+use "std/os"
+use "std/strings"
+use "std/sys"
+
+fn main(): int {
+    fmt::Print("len=")
+    fmt::Println(strings::Len("hello"))
+    fmt::Println(sys::OS())
+    if strings::Len("hello") == 5 {
+        return 42
+    }
+    os::Exit(1)
+    return 1
+}
