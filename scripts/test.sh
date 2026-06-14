@@ -69,6 +69,14 @@ set -e
 [[ "${code}" -eq 42 ]]
 diff -u <(printf "len=5\nnative\n") "${OUT}/std_modules.stdout"
 
+"${ROOT}/scripts/compile.sh" "${ROOT}/tests/package/simple" "${OUT}/package_simple"
+set +e
+"${OUT}/package_simple" > "${OUT}/package_simple.stdout"
+code=$?
+set -e
+[[ "${code}" -eq 42 ]]
+diff -u <(printf "42\n") "${OUT}/package_simple.stdout"
+
 "${ROOT}/scripts/compile.sh" "${ROOT}/tests/compile/functions_println.jule" "${OUT}/functions_println"
 "${OUT}/functions_println" > "${OUT}/functions_println.stdout"
 diff -u <(printf "answer\n42\n") "${OUT}/functions_println.stdout"

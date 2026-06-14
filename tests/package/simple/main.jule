@@ -1,0 +1,6 @@
+use "std/fmt"
+
+fn main(): int {
+    fmt::Println(answer())
+    return answer()
+}

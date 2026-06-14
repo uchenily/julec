@@ -78,8 +78,10 @@ std::filesystem::path libraryRoot() {
 std::filesystem::path resolveModule(const std::filesystem::path &sourceDir,
                                     const std::string &modulePath) {
     const std::vector<std::filesystem::path> candidates = {
+        sourceDir / modulePath,
         sourceDir / (modulePath + ".jule"),
         sourceDir / modulePath / (moduleAlias(modulePath) + ".jule"),
+        libraryRoot() / modulePath,
         libraryRoot() / (modulePath + ".jule"),
         libraryRoot() / modulePath / (moduleAlias(modulePath) + ".jule"),
     };
@@ -89,6 +91,35 @@ std::filesystem::path resolveModule(const std::filesystem::path &sourceDir,
         }
     }
     throw std::runtime_error("module not found: " + modulePath);
+}
+
+std::vector<std::filesystem::path> packageFiles(const std::filesystem::path &sourcePath) {
+    if (!std::filesystem::is_directory(sourcePath)) {
+        return {sourcePath};
+    }
+    std::vector<std::filesystem::path> files;
+    for (const auto &entry : std::filesystem::directory_iterator(sourcePath)) {
+        if (!entry.is_regular_file()) {
+            continue;
+        }
+        const auto path = entry.path();
+        if (path.extension() == ".jule" && !path.filename().string().ends_with("_test.jule")) {
+            files.push_back(path);
+        }
+    }
+    std::sort(files.begin(), files.end());
+    if (files.empty()) {
+        throw std::runtime_error("package has no .jule files: " + sourcePath.string());
+    }
+    return files;
+}
+
+Program parseSourceUnit(const std::filesystem::path &sourcePath) {
+    Program program;
+    for (const auto &file : packageFiles(sourcePath)) {
+        mergeProgram(program, parseFile(file).program);
+    }
+    return program;
 }
 
 void prefixFunctionNames(Program &program, const std::string &prefix) {
@@ -537,10 +568,11 @@ Program parsePackageImpl(const std::filesystem::path &sourcePath,
     }
     seen.insert(canonical);
 
-    Program program = parseFile(canonical).program;
+    Program program = parseSourceUnit(canonical);
     Program merged;
+    const auto sourceDir = std::filesystem::is_directory(canonical) ? canonical : canonical.parent_path();
     for (const auto &use : program.uses) {
-        auto moduleFile = resolveModule(canonical.parent_path(), use);
+        auto moduleFile = resolveModule(sourceDir, use);
         Program moduleProgram = parsePackageImpl(moduleFile, seen, moduleAlias(use));
         mergeProgram(merged, std::move(moduleProgram));
     }
