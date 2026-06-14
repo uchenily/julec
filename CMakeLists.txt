@@ -38,6 +38,7 @@ set_source_files_properties(${GENERATED_SOURCES} PROPERTIES GENERATED TRUE)
 add_executable(jlc
   src/main.cpp
   src/ast.cpp
+  src/codegen.cpp
   src/parser.cpp
   ${GENERATED_SOURCES}
 )
@@ -46,6 +47,8 @@ add_dependencies(jlc generate_parser)
 target_include_directories(jlc PRIVATE
   include
   "${ANTLR_GENERATED_DIR}"
+)
+target_include_directories(jlc SYSTEM PRIVATE
   "${ANTLR_INSTALL}/include/antlr4-runtime"
   ${LLVM_INCLUDE_DIRS}
 )
