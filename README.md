@@ -34,6 +34,7 @@ The current subset supports:
 - function declarations with typed parameters and optional return type
 - `use "module/path"` module import declarations are parsed into the AST
 - `struct` declarations and `impl` blocks are parsed into the AST
+- `trait` declarations, inherited trait entries, receiver parameters, and type aliases are parsed into the AST
 - `int`/`i32`/`i64`, `bool`, and `string`
 - integer, boolean, and string literals
 - `let`/`mut` declarations, assignment, `return`, blocks, `if/else`, and `while`

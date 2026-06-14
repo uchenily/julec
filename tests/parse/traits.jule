@@ -1,0 +1,20 @@
+trait Shape {
+    fn area(*self): int
+}
+
+trait NamedShape {
+    Shape
+    fn name(&self): string
+}
+
+type Alias: Shape
+
+struct Rect{}
+
+impl Shape for Rect {
+    fn area(*self): int {
+        return 0
+    }
+}
+
+fn main() {}

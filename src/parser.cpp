@@ -72,6 +72,10 @@ public:
                 program.structs.push_back(std::any_cast<StructDecl>(visit(decl->structDecl())));
             } else if (decl->enumDecl()) {
                 program.enums.push_back(std::any_cast<EnumDecl>(visit(decl->enumDecl())));
+            } else if (decl->traitDecl()) {
+                program.traits.push_back(std::any_cast<TraitDecl>(visit(decl->traitDecl())));
+            } else if (decl->typeDecl()) {
+                program.types.push_back(std::any_cast<TypeDecl>(visit(decl->typeDecl())));
             } else if (decl->implDecl()) {
                 program.impls.push_back(std::any_cast<ImplDecl>(visit(decl->implDecl())));
             } else {
@@ -90,6 +94,12 @@ public:
         }
         if (ctx->enumDecl()) {
             return visit(ctx->enumDecl());
+        }
+        if (ctx->traitDecl()) {
+            return visit(ctx->traitDecl());
+        }
+        if (ctx->typeDecl()) {
+            return visit(ctx->typeDecl());
         }
         if (ctx->implDecl()) {
             return visit(ctx->implDecl());
@@ -126,6 +136,23 @@ public:
         return decl;
     }
 
+    std::any visitTraitDecl(JuleParser::TraitDeclContext *ctx) override {
+        TraitDecl decl;
+        decl.name = ctx->IDENT()->getText();
+        for (auto *member : ctx->traitMember()) {
+            if (member->functionSignature()) {
+                decl.methods.push_back(buildFunctionSignature(member->functionSignature()));
+            } else if (member->type()) {
+                decl.inherits.push_back(typeFromName(member->type()->getText()));
+            }
+        }
+        return decl;
+    }
+
+    std::any visitTypeDecl(JuleParser::TypeDeclContext *ctx) override {
+        return TypeDecl{ctx->IDENT()->getText(), typeFromName(ctx->type()->getText())};
+    }
+
     std::any visitImplDecl(JuleParser::ImplDeclContext *ctx) override {
         ImplDecl decl;
         decl.traitType = typeFromName(ctx->type(0)->getText());
@@ -144,8 +171,7 @@ public:
                                   : Type{TypeKind::Void, "void"};
         if (ctx->parameterList()) {
             for (auto *paramCtx : ctx->parameterList()->parameter()) {
-                function.params.push_back({paramCtx->IDENT()->getText(),
-                                           typeFromName(paramCtx->type()->getText())});
+                function.params.push_back(buildParameter(paramCtx));
             }
         }
         function.body = buildBlock(ctx->block());
@@ -367,6 +393,27 @@ public:
     }
 
 private:
+    FunctionDecl buildFunctionSignature(JuleParser::FunctionSignatureContext *ctx) {
+        FunctionDecl function;
+        function.name = ctx->IDENT()->getText();
+        function.returnType = ctx->typeAnnotation()
+                                  ? typeFromName(ctx->typeAnnotation()->type()->getText())
+                                  : Type{TypeKind::Void, "void"};
+        if (ctx->parameterList()) {
+            for (auto *paramCtx : ctx->parameterList()->parameter()) {
+                function.params.push_back(buildParameter(paramCtx));
+            }
+        }
+        return function;
+    }
+
+    Parameter buildParameter(JuleParser::ParameterContext *ctx) {
+        if (ctx->receiverParameter()) {
+            return {ctx->receiverParameter()->getText(), Type{TypeKind::User, "self"}};
+        }
+        return {ctx->IDENT()->getText(), typeFromName(ctx->type()->getText())};
+    }
+
     std::vector<StmtPtr> buildBlock(JuleParser::BlockContext *ctx) {
         std::vector<StmtPtr> body;
         for (auto *stmt : ctx->statement()) {

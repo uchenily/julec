@@ -196,6 +196,20 @@ void EnumDecl::dump(std::ostream &out, int indent) const {
     }
 }
 
+void TraitDecl::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Trait(" + name + ")");
+    for (const auto &inherit : inherits) {
+        writeLine(out, indent + 2, "Inherit(" + toString(inherit) + ")");
+    }
+    for (const auto &method : methods) {
+        method.dump(out, indent + 2);
+    }
+}
+
+void TypeDecl::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Type(" + name + ": " + toString(target) + ")");
+}
+
 void Program::dump(std::ostream &out) const {
     writeLine(out, 0, "Program");
     for (const auto &use : uses) {
@@ -206,6 +220,12 @@ void Program::dump(std::ostream &out) const {
     }
     for (const auto &enumDecl : enums) {
         enumDecl.dump(out, 2);
+    }
+    for (const auto &traitDecl : traits) {
+        traitDecl.dump(out, 2);
+    }
+    for (const auto &typeDecl : types) {
+        typeDecl.dump(out, 2);
     }
     for (const auto &impl : impls) {
         impl.dump(out, 2);

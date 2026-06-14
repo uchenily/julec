@@ -8,6 +8,8 @@ topDecl
     : useDecl
     | structDecl
     | enumDecl
+    | traitDecl
+    | typeDecl
     | implDecl
     | functionDecl
     ;
@@ -40,12 +42,34 @@ enumMember
     : IDENT (ASSIGN expression)? COMMA? terminator?
     ;
 
+traitDecl
+    : TRAIT IDENT LBRACE traitMember* RBRACE
+    ;
+
+traitMember
+    : functionSignature
+    | type terminator?
+    ;
+
+functionSignature
+    : ASYNC? FN IDENT LPAREN parameterList? RPAREN typeAnnotation? terminator?
+    ;
+
+typeDecl
+    : TYPE IDENT (COLON | ASSIGN) type terminator?
+    ;
+
 parameterList
     : parameter (COMMA parameter)*
     ;
 
 parameter
-    : IDENT COLON type
+    : receiverParameter
+    | IDENT COLON type
+    ;
+
+receiverParameter
+    : MUT? (STAR | AMP) IDENT
     ;
 
 typeAnnotation
@@ -175,6 +199,9 @@ USE: 'use';
 STRUCT: 'struct';
 IMPL: 'impl';
 ENUM: 'enum';
+TRAIT: 'trait';
+TYPE: 'type';
+ASYNC: 'async';
 FOR: 'for';
 LET: 'let';
 MUT: 'mut';
@@ -203,6 +230,7 @@ SLASH: '/';
 PERCENT: '%';
 BANG: '!';
 BAR: '|';
+AMP: '&';
 DOT: '.';
 COLON: ':';
 COMMA: ',';

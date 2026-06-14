@@ -204,10 +204,25 @@ struct EnumDecl {
     void dump(std::ostream &out, int indent) const;
 };
 
+struct TraitDecl {
+    std::string name;
+    std::vector<Type> inherits;
+    std::vector<FunctionDecl> methods;
+    void dump(std::ostream &out, int indent) const;
+};
+
+struct TypeDecl {
+    std::string name;
+    Type target;
+    void dump(std::ostream &out, int indent) const;
+};
+
 struct Program {
     std::vector<std::string> uses;
     std::vector<StructDecl> structs;
     std::vector<EnumDecl> enums;
+    std::vector<TraitDecl> traits;
+    std::vector<TypeDecl> types;
     std::vector<ImplDecl> impls;
     std::vector<FunctionDecl> functions;
     void dump(std::ostream &out) const;
