@@ -122,7 +122,90 @@ Program parseSourceUnit(const std::filesystem::path &sourcePath) {
     return program;
 }
 
+void rewriteExprNames(const ExprPtr &expr, const std::set<std::string> &names,
+                      const std::string &prefix);
+
+void rewriteStmtNames(const StmtPtr &stmt, const std::set<std::string> &names,
+                      const std::string &prefix) {
+    if (const auto decl = std::dynamic_pointer_cast<VarDeclStmt>(stmt)) {
+        rewriteExprNames(decl->init, names, prefix);
+    } else if (const auto assign = std::dynamic_pointer_cast<AssignStmt>(stmt)) {
+        rewriteExprNames(assign->value, names, prefix);
+    } else if (const auto ret = std::dynamic_pointer_cast<ReturnStmt>(stmt)) {
+        rewriteExprNames(ret->value, names, prefix);
+    } else if (const auto ifStmt = std::dynamic_pointer_cast<IfStmt>(stmt)) {
+        rewriteExprNames(ifStmt->condition, names, prefix);
+        for (const auto &child : ifStmt->thenBody) {
+            rewriteStmtNames(child, names, prefix);
+        }
+        for (const auto &child : ifStmt->elseBody) {
+            rewriteStmtNames(child, names, prefix);
+        }
+    } else if (const auto matchStmt = std::dynamic_pointer_cast<MatchStmt>(stmt)) {
+        rewriteExprNames(matchStmt->subject, names, prefix);
+        for (auto &matchCase : matchStmt->cases) {
+            rewriteExprNames(matchCase.condition, names, prefix);
+            for (const auto &child : matchCase.body) {
+                rewriteStmtNames(child, names, prefix);
+            }
+        }
+    } else if (const auto whileStmt = std::dynamic_pointer_cast<WhileStmt>(stmt)) {
+        rewriteExprNames(whileStmt->condition, names, prefix);
+        for (const auto &child : whileStmt->body) {
+            rewriteStmtNames(child, names, prefix);
+        }
+    } else if (const auto block = std::dynamic_pointer_cast<BlockStmt>(stmt)) {
+        for (const auto &child : block->body) {
+            rewriteStmtNames(child, names, prefix);
+        }
+    } else if (const auto exprStmt = std::dynamic_pointer_cast<ExprStmt>(stmt)) {
+        rewriteExprNames(exprStmt->expr, names, prefix);
+    }
+}
+
+void rewriteExprNames(const ExprPtr &expr, const std::set<std::string> &names,
+                      const std::string &prefix) {
+    if (!expr) {
+        return;
+    }
+    if (const auto name = std::dynamic_pointer_cast<NameExpr>(expr)) {
+        if (names.contains(name->name)) {
+            name->name = prefix + "::" + name->name;
+        }
+    } else if (const auto unary = std::dynamic_pointer_cast<UnaryExpr>(expr)) {
+        rewriteExprNames(unary->operand, names, prefix);
+    } else if (const auto binary = std::dynamic_pointer_cast<BinaryExpr>(expr)) {
+        rewriteExprNames(binary->lhs, names, prefix);
+        rewriteExprNames(binary->rhs, names, prefix);
+    } else if (const auto call = std::dynamic_pointer_cast<CallExpr>(expr)) {
+        rewriteExprNames(call->callee, names, prefix);
+        for (const auto &arg : call->args) {
+            rewriteExprNames(arg, names, prefix);
+        }
+    } else if (const auto index = std::dynamic_pointer_cast<IndexExpr>(expr)) {
+        rewriteExprNames(index->collection, names, prefix);
+        rewriteExprNames(index->index, names, prefix);
+    } else if (const auto array = std::dynamic_pointer_cast<ArrayExpr>(expr)) {
+        for (const auto &element : array->elements) {
+            rewriteExprNames(element, names, prefix);
+        }
+    } else if (const auto function = std::dynamic_pointer_cast<FunctionExpr>(expr)) {
+        for (const auto &stmt : function->body) {
+            rewriteStmtNames(stmt, names, prefix);
+        }
+    }
+}
+
 void prefixFunctionNames(Program &program, const std::string &prefix) {
+    std::set<std::string> functionNames;
+    for (const auto &function : program.functions) {
+        functionNames.insert(function.name);
+    }
+    for (auto &function : program.functions) {
+        for (const auto &stmt : function.body) {
+            rewriteStmtNames(stmt, functionNames, prefix);
+        }
+    }
     for (auto &function : program.functions) {
         function.name = prefix + "::" + function.name;
     }

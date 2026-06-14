@@ -1,3 +1,7 @@
 fn Len(s: string): int {
     return 0
 }
+
+fn IsEmpty(s: string): bool {
+    return Len(s) == 0
+}

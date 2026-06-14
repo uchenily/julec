@@ -8,6 +8,12 @@ fn main(): int {
     fmt::Println(strings::Len("hello"))
     fmt::Println(sys::OS())
     if strings::Len("hello") == 5 {
+        if strings::IsEmpty("") {
+            return 42
+        }
+        return 2
+    }
+    if strings::IsEmpty("x") {
         return 42
     }
     os::Exit(1)
