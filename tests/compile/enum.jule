@@ -1,0 +1,10 @@
+enum Code {
+    zero,
+    copied = 20,
+    copiedAgain,
+    byIota = 10 + iota,
+}
+
+fn main(): int {
+    return Code.zero + Code.copiedAgain + Code.byIota
+}

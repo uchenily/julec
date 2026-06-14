@@ -70,6 +70,8 @@ public:
                 program.uses.push_back(std::any_cast<std::string>(visit(decl->useDecl())));
             } else if (decl->structDecl()) {
                 program.structs.push_back(std::any_cast<StructDecl>(visit(decl->structDecl())));
+            } else if (decl->enumDecl()) {
+                program.enums.push_back(std::any_cast<EnumDecl>(visit(decl->enumDecl())));
             } else if (decl->implDecl()) {
                 program.impls.push_back(std::any_cast<ImplDecl>(visit(decl->implDecl())));
             } else {
@@ -86,6 +88,9 @@ public:
         if (ctx->structDecl()) {
             return visit(ctx->structDecl());
         }
+        if (ctx->enumDecl()) {
+            return visit(ctx->enumDecl());
+        }
         if (ctx->implDecl()) {
             return visit(ctx->implDecl());
         }
@@ -101,6 +106,22 @@ public:
         decl.name = ctx->IDENT()->getText();
         for (auto *field : ctx->fieldDecl()) {
             decl.fields.push_back({field->IDENT()->getText(), typeFromName(field->type()->getText())});
+        }
+        return decl;
+    }
+
+    std::any visitEnumDecl(JuleParser::EnumDeclContext *ctx) override {
+        EnumDecl decl;
+        decl.name = ctx->IDENT()->getText();
+        decl.backingType = ctx->typeAnnotation()
+                               ? typeFromName(ctx->typeAnnotation()->type()->getText())
+                               : Type{TypeKind::Int, "int"};
+        for (auto *memberCtx : ctx->enumMember()) {
+            ExprPtr value;
+            if (memberCtx->expression()) {
+                value = std::any_cast<ExprPtr>(visit(memberCtx->expression()));
+            }
+            decl.members.push_back({memberCtx->IDENT()->getText(), std::move(value)});
         }
         return decl;
     }
@@ -329,8 +350,8 @@ public:
         if (ctx->arrayLiteral()) {
             return visit(ctx->arrayLiteral());
         }
-        if (ctx->IDENT()) {
-            return ExprPtr(std::make_shared<NameExpr>(ctx->IDENT()->getText()));
+        if (ctx->qualifiedName()) {
+            return ExprPtr(std::make_shared<NameExpr>(ctx->qualifiedName()->getText()));
         }
         return visit(ctx->expression());
     }

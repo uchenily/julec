@@ -13,6 +13,7 @@
 
 #include <sstream>
 #include <stdexcept>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -27,6 +28,7 @@ public:
     }
 
     void generate(const Program &program) {
+        collectEnums(program);
         declareFunctions(program);
         for (const auto &function : program.functions) {
             generateFunction(function);
@@ -89,6 +91,30 @@ private:
             size_t index = 0;
             for (auto &arg : llvmFunction->args()) {
                 arg.setName(function.params[index++].name);
+            }
+        }
+    }
+
+    void collectEnums(const Program &program) {
+        for (const auto &enumDecl : program.enums) {
+            if (enumDecl.backingType.kind != TypeKind::Int) {
+                throw std::runtime_error("only integer enums are supported by codegen");
+            }
+            std::int64_t previous = 0;
+            bool hasPrevious = false;
+            for (size_t i = 0; i < enumDecl.members.size(); ++i) {
+                const auto &member = enumDecl.members[i];
+                std::int64_t value = 0;
+                if (member.value) {
+                    value = evalConstInt(*member.value, static_cast<std::int64_t>(i));
+                } else if (hasPrevious) {
+                    value = previous;
+                } else {
+                    value = static_cast<std::int64_t>(i);
+                }
+                previous = value;
+                hasPrevious = true;
+                enumConstants[enumDecl.name + "." + member.name] = value;
             }
         }
     }
@@ -333,6 +359,9 @@ private:
             return generateBinary(*binary);
         }
         if (const auto *name = dynamic_cast<const NameExpr *>(&expr)) {
+            if (auto constant = findEnumConstant(name->name)) {
+                return llvm::ConstantInt::get(llvm::Type::getInt64Ty(context), *constant, true);
+            }
             Symbol symbol = lookup(name->name);
             if (symbol.arrayType) {
                 return symbol.alloca;
@@ -349,6 +378,47 @@ private:
             return generateArrayStorage(*array, "array.literal").first;
         }
         throw std::runtime_error("unsupported expression");
+    }
+
+    std::int64_t evalConstInt(const Expr &expr, std::int64_t iotaValue) {
+        if (const auto *integer = dynamic_cast<const IntExpr *>(&expr)) {
+            return integer->value;
+        }
+        if (const auto *name = dynamic_cast<const NameExpr *>(&expr)) {
+            if (name->name == "iota") {
+                return iotaValue;
+            }
+            if (auto constant = findEnumConstant(name->name)) {
+                return *constant;
+            }
+            throw std::runtime_error("unknown constant name: " + name->name);
+        }
+        if (const auto *unary = dynamic_cast<const UnaryExpr *>(&expr)) {
+            if (unary->op == "-") {
+                return -evalConstInt(*unary->operand, iotaValue);
+            }
+            throw std::runtime_error("unsupported enum unary operator: " + unary->op);
+        }
+        if (const auto *binary = dynamic_cast<const BinaryExpr *>(&expr)) {
+            const std::int64_t lhs = evalConstInt(*binary->lhs, iotaValue);
+            const std::int64_t rhs = evalConstInt(*binary->rhs, iotaValue);
+            if (binary->op == "+") {
+                return lhs + rhs;
+            }
+            if (binary->op == "-") {
+                return lhs - rhs;
+            }
+            if (binary->op == "*") {
+                return lhs * rhs;
+            }
+            if (binary->op == "/") {
+                return lhs / rhs;
+            }
+            if (binary->op == "%") {
+                return lhs % rhs;
+            }
+        }
+        throw std::runtime_error("unsupported enum constant expression");
     }
 
     llvm::Value *generateCall(const CallExpr &call) {
@@ -554,6 +624,14 @@ private:
         throw std::runtime_error("unknown name: " + name);
     }
 
+    std::optional<std::int64_t> findEnumConstant(const std::string &name) const {
+        auto it = enumConstants.find(name);
+        if (it == enumConstants.end()) {
+            return std::nullopt;
+        }
+        return it->second;
+    }
+
     void pushScope() { scopes.emplace_back(); }
     void popScope() { scopes.pop_back(); }
 
@@ -562,6 +640,7 @@ private:
     llvm::IRBuilder<> builder;
     llvm::Function *currentFunction = nullptr;
     std::vector<std::unordered_map<std::string, Symbol>> scopes;
+    std::unordered_map<std::string, std::int64_t> enumConstants;
 };
 
 } // namespace

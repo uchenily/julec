@@ -7,6 +7,7 @@ program
 topDecl
     : useDecl
     | structDecl
+    | enumDecl
     | implDecl
     | functionDecl
     ;
@@ -29,6 +30,14 @@ fieldDecl
 
 implDecl
     : IMPL type (FOR type)? LBRACE functionDecl* RBRACE
+    ;
+
+enumDecl
+    : ENUM IDENT typeAnnotation? LBRACE enumMember* RBRACE
+    ;
+
+enumMember
+    : IDENT (ASSIGN expression)? COMMA? terminator?
     ;
 
 parameterList
@@ -145,8 +154,12 @@ primary
     | TRUE
     | FALSE
     | arrayLiteral
-    | IDENT
+    | qualifiedName
     | LPAREN expression RPAREN
+    ;
+
+qualifiedName
+    : IDENT (DOT IDENT)*
     ;
 
 arrayLiteral
@@ -161,6 +174,7 @@ FN: 'fn';
 USE: 'use';
 STRUCT: 'struct';
 IMPL: 'impl';
+ENUM: 'enum';
 FOR: 'for';
 LET: 'let';
 MUT: 'mut';
@@ -189,6 +203,7 @@ SLASH: '/';
 PERCENT: '%';
 BANG: '!';
 BAR: '|';
+DOT: '.';
 COLON: ':';
 COMMA: ',';
 SEMI: ';';

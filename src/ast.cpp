@@ -186,6 +186,16 @@ void ImplDecl::dump(std::ostream &out, int indent) const {
     }
 }
 
+void EnumDecl::dump(std::ostream &out, int indent) const {
+    writeLine(out, indent, "Enum(" + name + ": " + toString(backingType) + ")");
+    for (const auto &member : members) {
+        writeLine(out, indent + 2, "Member(" + member.name + ")");
+        if (member.value) {
+            member.value->dump(out, indent + 4);
+        }
+    }
+}
+
 void Program::dump(std::ostream &out) const {
     writeLine(out, 0, "Program");
     for (const auto &use : uses) {
@@ -193,6 +203,9 @@ void Program::dump(std::ostream &out) const {
     }
     for (const auto &structDecl : structs) {
         structDecl.dump(out, 2);
+    }
+    for (const auto &enumDecl : enums) {
+        enumDecl.dump(out, 2);
     }
     for (const auto &impl : impls) {
         impl.dump(out, 2);

@@ -38,6 +38,7 @@ The current subset supports:
 - integer, boolean, and string literals
 - `let`/`mut` declarations, assignment, `return`, blocks, `if/else`, and `while`
 - integer/boolean `match` statements with default cases
+- integer `enum` declarations and `Enum.member` constants
 - arithmetic, comparison, boolean, and unary expressions
 - direct function calls and built-in `println`
 - short integer array literals, array indexing, and `len(array)`

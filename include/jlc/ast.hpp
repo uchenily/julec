@@ -192,9 +192,22 @@ struct ImplDecl {
     void dump(std::ostream &out, int indent) const;
 };
 
+struct EnumMember {
+    std::string name;
+    ExprPtr value;
+};
+
+struct EnumDecl {
+    std::string name;
+    Type backingType;
+    std::vector<EnumMember> members;
+    void dump(std::ostream &out, int indent) const;
+};
+
 struct Program {
     std::vector<std::string> uses;
     std::vector<StructDecl> structs;
+    std::vector<EnumDecl> enums;
     std::vector<ImplDecl> impls;
     std::vector<FunctionDecl> functions;
     void dump(std::ostream &out) const;
